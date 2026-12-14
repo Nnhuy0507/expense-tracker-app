@@ -12,6 +12,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../data/model/UserModel.dart';
+import '../../../data/model/CategoryModel.dart';
 import '../../auth/screens/LoginScreen.dart';
 import 'constants/settings_colors.dart';
 import 'models/setting_item.dart';
@@ -23,10 +24,19 @@ import '../add_transaction/models/sample_data.dart';
 import 'pages/BudgetScreen.dart';
 import 'pages/DataExportScreen.dart';
 import 'pages/AppRatingDialog.dart';
+import 'pages/CategoryManagementScreen.dart';
 
 class SettingsPage extends StatefulWidget {
   final UserModel user;
-  const SettingsPage({super.key, required this.user});
+  final List<CategoryModel> categories;
+  final VoidCallback onCategoriesChanged;
+
+  const SettingsPage({
+    super.key,
+    required this.user,
+    this.categories = const [],
+    required this.onCategoriesChanged,
+  });
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -121,7 +131,7 @@ class _SettingsPageState extends State<SettingsPage>
 
       final firestore = FirebaseFirestore.instance;
       final batch = firestore.batch();
-      for (final collectionName in ['Transactions', 'Wallets', 'Users']) {
+      for (final collectionName in ['Transactions', 'Wallets', 'Users', 'Categories']) {
         final snapshot = await firestore
             .collection(collectionName)
             .where('userId', isEqualTo: user.uid)
@@ -401,12 +411,20 @@ class _SettingsPageState extends State<SettingsPage>
                     color: SettingsColors.purple,
                     label: 'Danh mục chi tiêu',
                     subtitle: 'Tuỳ chỉnh danh mục',
-                    onTap: () => _openDetailPage('Danh mục chi tiêu', const [
-                      'Ăn uống', 'Shopping', 'Di chuyển', 'Sức khỏe', 'Giải trí',
-                      'Nhà ở', 'Lương', 'Thưởng', 'Hóa đơn', 'Giáo dục',
-                      'Du lịch', 'Trả nợ', 'Đầu tư', 'Bảo hiểm', 'Thú cưng',
-                      'Quà tặng', 'Từ thiện', 'Làm đẹp', 'Thể thao', 'Điện tử',
-                    ]),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CategoryManagementScreen(
+                            userId: widget.user.id,
+                            categories: widget.categories.isNotEmpty
+                                ? widget.categories
+                                : SampleData.categories,
+                            onChanged: widget.onCategoriesChanged,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   SettingItem(
                     icon: Icons.savings_rounded,
@@ -417,7 +435,12 @@ class _SettingsPageState extends State<SettingsPage>
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => BudgetScreen(userId: widget.user.id),
+                          builder: (_) => BudgetScreen(
+                            userId: widget.user.id,
+                            categories: widget.categories.isNotEmpty
+                                ? widget.categories
+                                : SampleData.categories,
+                          ),
                         ),
                       );
                     },

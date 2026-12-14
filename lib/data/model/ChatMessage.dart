@@ -1,3 +1,5 @@
+import 'TransactionModel.dart';
+
 enum MessageRole { user, assistant }
 
 class ChatMessage {
@@ -11,6 +13,7 @@ class ChatMessage {
   final double? amount;
   final String? note;
   final String? categoryId;
+  final TransactionType? transactionType;
   final String? selectedWalletId; // Ví người dùng chọn
   final bool showActionCard; // Cờ để biết có hiện Card hay không
 
@@ -23,6 +26,7 @@ class ChatMessage {
     this.amount,
     this.note,
     this.categoryId,
+    this.transactionType,
     this.selectedWalletId,
     this.showActionCard = false,
   });
@@ -43,6 +47,7 @@ class ChatMessage {
       amount: amount,
       note: note,
       categoryId: categoryId,
+      transactionType: transactionType,
       selectedWalletId: selectedWalletId ?? this.selectedWalletId,
       showActionCard: showActionCard ?? this.showActionCard,
     );

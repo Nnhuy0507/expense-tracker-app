@@ -161,3 +161,10 @@ app.*.symbols
 api_keys.json
 /google-services.json
 /expense-tracker-app/
+/.firebase/
+/groq-worker/node_modules/
+/groq-worker/.wrangler/
+/groq-worker/.dev.vars*
+/.wrangler/
+/google-sign-in-files.zip
+/users.json

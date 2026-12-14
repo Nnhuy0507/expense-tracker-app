@@ -1,123 +1,131 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:image/image.dart' as pkg_img; // Dùng pkg_img cho rõ ràng
-import 'dart:typed_data';
+import 'package:image/image.dart' as pkg_img;
+
+class ReceiptScanException implements Exception {
+  final String message;
+  const ReceiptScanException(this.message);
+}
+
 class ReceiptAIService {
-  static const String _apiKey = String.fromEnvironment('OCR_SPACE_API_KEY');
-  final String _apiUrl = "https://api.ocr.space/parse/image";
+  static const _apiKey = String.fromEnvironment('OCR_SPACE_API_KEY');
+  static const _apiUrl = 'https://api.ocr.space/parse/image';
+  static const _webUrl =
+      'https://expense-tracker-groq.expense-tracker-40788.workers.dev/receipt';
 
-  Future<Map<String, dynamic>?> scanReceipt(File imageFile) async {
-    if (_apiKey.isEmpty) return null;
-    try {
-      // 1. Đọc bytes từ file
-      final List<int> imageBytes = await imageFile.readAsBytes();
-
-      // 2. Decode ảnh - Sử dụng pkg_img.decodeImage để tránh Lookup failed
-      final pkg_img.Image? decodedImage = pkg_img.decodeImage(Uint8List.fromList(imageBytes));
-
-      if (decodedImage == null) {
-        print("Không thể giải mã hình ảnh");
-        return null;
-      }
-
-      // 3. Nén và Resize ảnh cực nhỏ để tiết kiệm RAM
-      final pkg_img.Image resized = pkg_img.copyResize(decodedImage, width: 600);
-      final List<int> compressedBytes = pkg_img.encodeJpg(resized, quality: 70);
-
-      // Chuyển sang Base64
-      final String base64Image = "data:image/jpg;base64,${base64Encode(compressedBytes)}";
-
-      // 4. Gửi request
-      final response = await http.post(
-        Uri.parse(_apiUrl),
-        headers: {"Content-Type": "application/x-www-form-urlencoded"},
-        body: {
-          "apikey": _apiKey,
-          "base64image": base64Image,
-          "language": "eng",
-          "OCREngine": "2",
-          "scale": "true",
-        },
-      ).timeout(const Duration(seconds: 30));
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data = jsonDecode(response.body);
-        if (data['ParsedResults'] != null && data['ParsedResults'].isNotEmpty) {
-          return _processOCRSpaceResponse(data);
-        }
-      }
-      return null;
-    } catch (e) {
-      print("Lỗi tại ReceiptAIService: $e");
-      return null;
+  Future<Map<String, dynamic>> scanReceipt(Uint8List imageBytes) async {
+    final decoded = pkg_img.decodeImage(imageBytes);
+    if (decoded == null) {
+      throw const ReceiptScanException('Không đọc được ảnh. Hãy chọn ảnh JPG hoặc PNG.');
     }
-  }
+    final oriented = pkg_img.bakeOrientation(decoded);
+    final scale = math.min(1100 / oriented.width, 2200 / oriented.height);
+    final resized = scale < 1
+        ? pkg_img.copyResize(oriented, width: math.max(1, (oriented.width * scale).round()))
+        : oriented;
+    final jpeg = pkg_img.encodeJpg(resized, quality: 82);
+    if (jpeg.length > 900000) {
+      throw const ReceiptScanException('Ảnh quá lớn. Hãy cắt gọn ảnh quanh hóa đơn rồi thử lại.');
+    }
 
-  Map<String, dynamic> _processOCRSpaceResponse(Map<String, dynamic> data) {
-    String fullText = data['ParsedResults'][0]['ParsedText'] ?? "";
-    print("--- DATA FROM OCR ---\n$fullText");
-
-    double total = _extractTotalAmount(fullText);
-
+    final text = kIsWeb ? await _scanOnWeb(jpeg) : await _scanNatively(jpeg);
+    if (text.trim().isEmpty) {
+      throw const ReceiptScanException('Không đọc được chữ. Hãy chụp rõ và đủ sáng rồi thử lại.');
+    }
     return {
-      "total": total.toInt(),
-      "categoryId": _guessCategoryId(fullText),
-      "date": DateTime.now().toString(),
+      'total': _extractTotalAmount(text).toInt(),
+      'categoryId': _guessCategoryId(text),
+      'date': DateTime.now().toString(),
     };
   }
 
-  double _extractTotalAmount(String text) {
-    // 1. Chuẩn hóa khoảng trắng cho số tiền (VD: 947 000 -> 947000)
-    String normalizedText = text.replaceAllMapped(RegExp(r'(\d)\s+(\d{3})'), (match) {
-      return '${match.group(1)}${match.group(2)}';
+  Future<String> _scanOnWeb(Uint8List jpeg) async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) {
+      throw const ReceiptScanException('Hãy đăng nhập lại để quét hóa đơn.');
+    }
+    final response = await http.post(
+      Uri.parse(_webUrl),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'image/jpeg'},
+      body: jpeg,
+    ).timeout(const Duration(seconds: 35));
+    if (response.statusCode == 200) {
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      return data['text'] as String? ?? '';
+    }
+    if (response.statusCode == 422) return '';
+    throw ReceiptScanException(switch (response.statusCode) {
+      401 => 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để quét hóa đơn.',
+      413 => 'Ảnh quá lớn. Hãy cắt gọn ảnh quanh hóa đơn rồi thử lại.',
+      429 => 'Bạn đã quét nhiều ảnh liên tiếp. Hãy thử lại sau một phút.',
+      _ => 'Dịch vụ đọc hóa đơn tạm thời chưa phản hồi. Hãy thử lại sau.',
     });
+  }
 
-    String lowerText = normalizedText.toLowerCase();
-    List<String> keywords = ['thanh toán', 'tổng tiền', 'tổng cộng', 'thành tiền', 'tong tien'];
+  Future<String> _scanNatively(Uint8List jpeg) async {
+    if (_apiKey.isEmpty) {
+      throw const ReceiptScanException('Bản ứng dụng này chưa được cấu hình quét hóa đơn.');
+    }
+    final request = http.MultipartRequest('POST', Uri.parse(_apiUrl))
+      ..headers['apikey'] = _apiKey
+      ..fields.addAll({'language': 'auto', 'OCREngine': '2'})
+      ..files.add(http.MultipartFile.fromBytes('file', jpeg, filename: 'receipt.jpg'));
+    final response = await request.send().then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 35));
+    if (response.statusCode != 200) {
+      throw const ReceiptScanException('Dịch vụ đọc hóa đơn tạm thời chưa phản hồi.');
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (data['IsErroredOnProcessing'] == true) {
+      throw const ReceiptScanException('Dịch vụ OCR chưa xử lý được ảnh này.');
+    }
+    final results = data['ParsedResults'] as List?;
+    return results == null || results.isEmpty ? '' : results.first['ParsedText'] as String? ?? '';
+  }
 
-    for (var kw in keywords) {
-      if (lowerText.contains(kw)) {
-        int index = lowerText.indexOf(kw);
-        // Lấy đoạn văn bản sau từ khóa
-        String subText = lowerText.substring(index + kw.length);
-        if (subText.length > 150) subText = subText.substring(0, 150);
-
-        RegExp regExp = RegExp(r'(\d{1,3}([\.,]\d{3})+)|(\d{4,})');
-        Iterable<RegExpMatch> matches = regExp.allMatches(subText);
-
-        if (matches.isNotEmpty) {
-          // Thay vì lấy matches.last, ta tìm số LỚN NHẤT trong các số sau chữ "Thanh toán"
-          double maxInSub = 0;
-          for (var m in matches) {
-            String cleanStr = m.group(0)!.replaceAll(RegExp(r'[\.,]'), '');
-            double? val = double.tryParse(cleanStr);
-            if (val != null && val > maxInSub && val < 5000000) {
-              maxInSub = val;
-            }
-          }
-          if (maxInSub > 1000) return maxInSub;
-        }
-      }
+  double _extractTotalAmount(String text) {
+    final lines = text.toLowerCase().split(RegExp(r'\r?\n'));
+    final labels = [
+      RegExp(r'\b(?:tổng thanh toán|tong thanh toan|cần thanh toán|can thanh toan|grand total|amount due|total due)\b'),
+      RegExp(r'\b(?:tổng tiền|tong tien|tổng cộng|tong cong|total|thanh toán|thanh toan)\b'),
+    ];
+    final amountPattern = RegExp(
+      r'^\s*[:=]?\s*(\$|₫|đ|vnd|vnđ)?\s*((?:\d{1,3}(?:[., ]\d{3})+|\d+)(?:[.,]\d{2})?)\s*(₫|đ|vnd|vnđ)?\s*$',
+    );
+    double? parseAmount(String token) => double.tryParse(
+      token.replaceFirst(RegExp(r'[.,]\d{2}$'), '').replaceAll(RegExp(r'[., ]'), ''),
+    );
+    final dongAmounts = <double>{};
+    for (final line in lines) {
+      final match = amountPattern.firstMatch(line);
+      if (match == null || match.group(1) == r'$') continue;
+      if (match.group(1) == null && match.group(3) == null) continue;
+      final amount = parseAmount(match.group(2)!);
+      if (amount != null) dongAmounts.add(amount);
     }
 
-    // 2. Backup: Nếu không thấy từ khóa, tìm số lớn nhất toàn bài (loại bỏ SĐT/Mã NV)
-    RegExp regExp = RegExp(r'(\d{1,3}([\.,]\d{3})+)|(\d{4,})');
-    double maxAmount = 0;
-    for (var match in regExp.allMatches(normalizedText)) {
-      String cleanStr = match.group(0)!.replaceAll(RegExp(r'[\.,]'), '');
-      double? val = double.tryParse(cleanStr);
-
-      // Loại bỏ SĐT đầu 09 hoặc 01
-      String rawMatch = match.group(0)!;
-      if (val != null && val > maxAmount && val < 5000000) {
-        if (!rawMatch.startsWith('09') && !rawMatch.startsWith('01')) {
-          maxAmount = val;
+    for (final label in labels) {
+      for (var index = lines.length - 1; index >= 0; index--) {
+        final line = lines[index].trim();
+        if (RegExp(r'^(?:sub\s*total|tạm tính|tam tinh)\b').hasMatch(line)) continue;
+        final match = label.firstMatch(line);
+        if (match == null) continue;
+        var value = line.substring(match.end).trim();
+        if (RegExp(r'^[:=]?$').hasMatch(value) && index + 1 < lines.length) {
+          value = lines[index + 1];
         }
+        final amountMatch = amountPattern.firstMatch(value);
+        if (amountMatch == null) continue;
+        final amount = parseAmount(amountMatch.group(2)!);
+        if (amountMatch.group(1) == r'$' && !dongAmounts.contains(amount)) continue;
+        if (amount != null && amount.isFinite && amount > 0) return amount;
       }
     }
-
-    return maxAmount;
+    return 0;
   }
 
   String _guessCategoryId(String text) {

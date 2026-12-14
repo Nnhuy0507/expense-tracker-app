@@ -3,9 +3,9 @@ import 'package:expense_tracker/core/widget/Main_bottom_nav.dart';
 import 'package:expense_tracker/data/model/UserModel.dart';
 import 'package:expense_tracker/data/repositories/prefs/UserPrefsService.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/helper/aleart.dart';
@@ -78,75 +78,51 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   Future<UserCredential> _signInWithGoogle() async {
     final auth = FirebaseAuth.instance;
-    if (kIsWeb) return auth.signInWithPopup(GoogleAuthProvider());
+    if (kIsWeb) {
+      final provider = GoogleAuthProvider()
+        ..setCustomParameters({'prompt': 'select_account'});
+      return auth.signInWithPopup(provider);
+    }
 
     final google = GoogleSignIn.instance;
     await (_googleInitialization ??= google.initialize());
     final account = await google.authenticate();
     final idToken = account.authentication.idToken;
-    if (idToken == null) throw StateError('Google did not return an ID token.');
-    return auth.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
+    if (idToken == null) {
+      throw StateError('Google did not return an ID token.');
+    }
+
+    final credential = GoogleAuthProvider.credential(idToken: idToken);
+    return auth.signInWithCredential(credential);
   }
 
   Future<void> signIn({required bool withGoogle}) async {
-    try{
+    try {
       final credential = withGoogle
           ? await _signInWithGoogle()
-          : await FirebaseAuth.instance
-          .signInWithEmailAndPassword(
-            email: _emailController.text.trim(),
-            password: _passwordController.text,
-          );
+          : await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: _emailController.text.trim(),
+              password: _passwordController.text,
+            );
       final authUser = credential.user;
       if (authUser == null) throw Exception('Không thể lấy thông tin tài khoản');
 
       final firestore = FirebaseFirestore.instance;
       final uid = authUser.uid;
-      var doc = await firestore.collection('Users').doc(uid).get();
+      final profile = firestore.collection('Users').doc(uid);
+      final user = await firestore.runTransaction<UserModel>((transaction) async {
+        final data = (await transaction.get(profile)).data();
+        if (data != null) return UserModel.fromJson(data);
 
-      if (!doc.exists && withGoogle) {
-        final profile = firestore.collection('Users').doc(uid);
         final newUser = UserModel(
           id: uid,
           name: authUser.displayName ?? 'Người dùng',
           email: authUser.email ?? '',
-          createdAt: DateTime.now(),
+          createdAt: authUser.metadata.creationTime ?? DateTime.now(),
         );
-        await firestore.runTransaction((transaction) async {
-          final existing = await transaction.get(profile);
-          if (!existing.exists) transaction.set(profile, newUser.toJson());
-        });
-        doc = await profile.get();
-      } else if (!doc.exists) {
-        final oldQuery = await firestore
-            .collection('Users')
-            .where('email', isEqualTo: authUser.email ?? _emailController.text.trim())
-            .limit(1)
-            .get();
-
-        if (oldQuery.docs.isNotEmpty) {
-          final oldData = oldQuery.docs.first.data();
-          final migratedUser = UserModel(
-            id: uid,
-            name: (oldData['name'] ?? authUser.displayName ?? 'Người dùng').toString(),
-            email: (authUser.email ?? _emailController.text.trim()).toString(),
-            createdAt: DateTime.tryParse(oldData['createdAt']?.toString() ?? '') ?? DateTime.now(),
-          );
-          await firestore.collection('Users').doc(uid).set(migratedUser.toJson());
-          doc = await firestore.collection('Users').doc(uid).get();
-        } else {
-          final newUser = UserModel(
-            id: uid,
-            name: authUser.displayName ?? 'Người dùng',
-            email: authUser.email ?? _emailController.text.trim(),
-            createdAt: DateTime.now(),
-          );
-          await firestore.collection('Users').doc(uid).set(newUser.toJson());
-          doc = await firestore.collection('Users').doc(uid).get();
-        }
-      }
-
-      final user = UserModel.fromJson(doc.data()!);
+        transaction.set(profile, newUser.toJson());
+        return newUser;
+      });
       await UserPrefsService.saveUser(user);
       if (!mounted) return;
       Navigator.push(context, PageRouteBuilder(
@@ -165,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         transitionDuration: const Duration(milliseconds: 1000),  // thời gian chuyển cảnh
       ));
     } on GoogleSignInException catch (error) {
-      if (mounted && error.code != GoogleSignInExceptionCode.canceled) {
+      if (context.mounted && error.code != GoogleSignInExceptionCode.canceled) {
         displayMessageToUser(
           context,
           'Không thể đăng nhập bằng Google (${error.code.name}).',
@@ -173,18 +149,23 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         );
       }
     } on FirebaseAuthException catch (error) {
-      if (withGoogle) {
-        if (mounted && error.code != 'popup-closed-by-user') {
-          displayMessageToUser(
-            context,
-            'Không thể đăng nhập bằng Google (${error.code}).',
-            isSuccess: false,
-          );
-        }
-        return;
-      }
       if (context.mounted) {
-        displayMessageToUser(context, 'Tài khoản hoặc mật khẩu không đúng', isSuccess: false);
+        final message = withGoogle
+            ? switch (error.code) {
+                'unauthorized-domain' =>
+                  'Tên miền web chưa được Firebase Authorization cho phép.',
+                'operation-not-allowed' =>
+                  'Google Sign-In chưa được bật trong Firebase Authentication.',
+                'popup-blocked' =>
+                  'Trình duyệt đã chặn cửa sổ Google. Hãy mở bằng Chrome/Safari.',
+                'missing-initial-state' =>
+                  'Trình duyệt Zalo/WebView không giữ phiên Google. Hãy mở app bằng Chrome hoặc Safari ngoài Zalo.',
+                'popup-closed-by-user' =>
+                  'Bạn đã đóng cửa sổ đăng nhập Google.',
+                _ => 'Không thể đăng nhập bằng Google (${error.code}).',
+              }
+            : 'Tài khoản hoặc mật khẩu không đúng';
+        displayMessageToUser(context, message, isSuccess: false);
       }
     } catch (e) {
       if (context.mounted) {
@@ -505,7 +486,13 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       height: 54.h,
       child: OutlinedButton.icon(
         onPressed: _isLoading ? null : () => _handleLogin(withGoogle: true),
-        icon: Icon(icon, color: _textPrimary, size: 22.sp),
+        icon: _isLoading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(icon, color: _textPrimary, size: 22.sp),
         label: Text(
           label,
           style: TextStyle(

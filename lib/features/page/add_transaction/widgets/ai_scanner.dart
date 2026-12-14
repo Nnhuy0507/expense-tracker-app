@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -118,7 +118,6 @@ class AIScannerPanel extends StatelessWidget {
   final VoidCallback? onCapture;
   final VoidCallback? onPickImage;
   final CameraController? controller; // Thêm controller để nhận dữ liệu camera
-  final File? previewImage;
   final XFile? capturedImage;
   final String? cameraError;
   final Offset? focusPoint;
@@ -127,6 +126,9 @@ class AIScannerPanel extends StatelessWidget {
   final void Function(TapDownDetails details, Size size)? onFocus;
   final VoidCallback? onRetake;
   final VoidCallback? onUsePhoto;
+  final VoidCallback? onCrop;
+  final Uint8List? previewImageBytes;
+  final Uint8List? capturedImageBytes;
 
   const AIScannerPanel({
     super.key,
@@ -135,7 +137,6 @@ class AIScannerPanel extends StatelessWidget {
     required this.onCapture,
     required this.onPickImage,
     this.controller, // Khai báo trong constructor
-    this.previewImage,
     this.capturedImage,
     this.cameraError,
     this.focusPoint,
@@ -144,6 +145,9 @@ class AIScannerPanel extends StatelessWidget {
     this.onFocus,
     this.onRetake,
     this.onUsePhoto,
+    this.onCrop,
+    this.previewImageBytes,
+    this.capturedImageBytes,
   });
 
   @override
@@ -170,16 +174,10 @@ class AIScannerPanel extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (capturedImage != null)
-                      Image.file(File(capturedImage!.path), fit: BoxFit.cover, width: double.infinity, height: double.infinity)
-                    else if (previewImage != null)
-                    // Ưu tiên hiển thị ảnh đã chụp/chọn
-                      Image.file(
-                        previewImage!,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: double.infinity,
-                      )
+                    if (capturedImageBytes != null)
+                      Image.memory(capturedImageBytes!, fit: BoxFit.cover, width: double.infinity, height: double.infinity)
+                    else if (previewImageBytes != null)
+                      Image.memory(previewImageBytes!, fit: BoxFit.cover, width: double.infinity, height: double.infinity)
                     else if (controller != null && controller!.value.isInitialized)
                     // Nếu không có ảnh preview mới hiển thị Camera live
                       Center(
@@ -339,8 +337,10 @@ class AIScannerPanel extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
                 child: Row(children: [
                   Expanded(child: _actionBtn(icon: Icons.refresh, label: 'Chụp lại', color: AppColors.blue, onTap: onRetake)),
-                  SizedBox(width: 12.w),
-                  Expanded(child: _actionBtn(icon: Icons.check, label: 'Dùng ảnh này', color: AppColors.gold, onTap: onUsePhoto)),
+                  SizedBox(width: 8.w),
+                  Expanded(child: _actionBtn(icon: Icons.crop, label: 'Cắt ảnh', color: AppColors.green, onTap: onCrop)),
+                  SizedBox(width: 8.w),
+                  Expanded(child: _actionBtn(icon: Icons.check, label: 'Đọc ảnh', color: AppColors.gold, onTap: onUsePhoto)),
                 ]),
               ),
             if (capturedImage == null) Padding(

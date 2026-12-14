@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
+import '../../data/firebase/CategoryStorage.dart';
+import '../../data/model/CategoryModel.dart';
 import '../../data/model/UserModel.dart';
 import '../../features/page/AIPage/AIPage.dart';
 import '../../features/page/AnalyticsPage/AnalyticsPage.dart';
@@ -30,6 +32,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   List<Widget> _pages = [];
   late WalletBloc _walletBloc;
   late TransactionBloc _transactionBloc;
+  List<CategoryModel> _categories = List<CategoryModel>.from(SampleData.categories);
 
   // ── Design tokens (khớp Login / Register) ─────────────────────
   static const _bg      = Color(0xFF0A0A0F);
@@ -52,7 +55,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _selectedIndex = widget.initialIndex;
     _walletBloc = WalletBloc()..add(LoadWallets(widget.user.id));
     _transactionBloc = TransactionBloc()..add(LoadRecentTransactions(widget.user.id));
-    _loadPages();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final customs = await CategoryStorage().getCategories(widget.user.id);
+      if (!mounted) return;
+      setState(() {
+        _categories = [...SampleData.categories, ...customs];
+      });
+      _loadPages();
+    } catch (_) {
+      _loadPages();
+    }
   }
 
   void _loadPages() {
@@ -65,13 +81,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ],
           child: HomePage(
             user: widget.user,
-            categories: SampleData.categories,
+            categories: _categories,
           ),
         ),
         BlocProvider.value(
           value: _transactionBloc,
           child: AnalyticsPage(
-            categories: SampleData.categories,
+            categories: _categories,
           ),
         ),
         MultiBlocProvider(
@@ -81,7 +97,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           ],
           child: AddPage(
             userId: widget.user.id,
-            categories: SampleData.categories,
+            categories: _categories,
           ),
         ),
         MultiBlocProvider(providers: [
@@ -91,7 +107,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         MultiBlocProvider(providers: [
           BlocProvider.value(value: _walletBloc),
           BlocProvider.value(value: _transactionBloc),
-        ], child: SettingsPage(user: widget.user,),),
+        ], child: SettingsPage(
+          user: widget.user,
+          categories: _categories,
+          onCategoriesChanged: _loadCategories,
+        ),),
       ];
     });
   }

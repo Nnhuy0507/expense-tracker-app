@@ -3,13 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../data/model/BudgetModel.dart';
+import '../../../../data/model/CategoryModel.dart';
 import '../../add_transaction/models/sample_data.dart';
 import '../constants/settings_colors.dart';
 
 class BudgetScreen extends StatefulWidget {
   final String userId;
+  final List<CategoryModel> categories;
 
-  const BudgetScreen({super.key, required this.userId});
+  const BudgetScreen({
+    super.key,
+    required this.userId,
+    this.categories = const [],
+  });
 
   @override
   State<BudgetScreen> createState() => _BudgetScreenState();
@@ -97,7 +103,10 @@ class _BudgetScreenState extends State<BudgetScreen> {
       text: budget == null ? '' : budget.limitAmount.toStringAsFixed(0),
     );
 
-    final expenseCategories = SampleData.categories
+    final allCategories = widget.categories.isNotEmpty
+        ? widget.categories
+        : SampleData.categories;
+    final expenseCategories = allCategories
         .where((category) => category.type.name == 'expense')
         .toList();
 
@@ -392,9 +401,12 @@ class _BudgetScreenState extends State<BudgetScreen> {
                       }
 
                       final budget = _budgets[index - 1];
-                      final category = SampleData.categories.firstWhere(
+                      final allCategories = widget.categories.isNotEmpty
+                          ? widget.categories
+                          : SampleData.categories;
+                      final category = allCategories.firstWhere(
                         (item) => item.id == budget.categoryId,
-                        orElse: () => SampleData.categories.first,
+                        orElse: () => allCategories.first,
                       );
                       final color = _parseColor(category.colorHex);
                       final progress = budget.limitAmount <= 0

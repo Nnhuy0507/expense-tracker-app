@@ -1,12 +1,14 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:expense_tracker/data/firebase/TransactionStorage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
 
 import '../../../data/firebase/WalletStorage.dart';
 import '../../../data/model/CategoryModel.dart';
@@ -24,6 +26,7 @@ import 'widgets/amount_section.dart';
 import 'widgets/ai_scanner.dart';
 import 'widgets/category_section.dart';
 import 'widgets/wallet_section.dart';
+import '../HomePage/screens/AddWalletScreen.dart';
 import 'widgets/transfer_section.dart';
 
 class AddPage extends StatefulWidget {
@@ -55,8 +58,8 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
   //- Camera
   CameraController? _cameraController;
   List<CameraDescription>? _cameras;
-  File? _previewImage;
-  XFile? _capturedImage;
+  Uint8List? _previewImageBytes;
+  Uint8List? _capturedImageBytes;
   bool _flashEnabled = false;
   bool _cameraInitializing = false;
   String? _cameraError;
@@ -72,6 +75,7 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
   bool _isLoading = false;
   bool _showScanner = false;
   bool _isScanning = false;
+  XFile? _capturedImage;
 
   // ── Data ───────────────────────────────────────────────────────
   List<CategoryModel> get _categories =>
@@ -123,6 +127,15 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
     ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
   }
   Future<void> _initCamera() async {
+    // Trên web, yêu cầu camera trực tiếp từ nút chụp để tránh Safari/iOS
+    // chặn quyền do không có tương tác người dùng.
+    if (kIsWeb) {
+      if (mounted) {
+        setState(() => _cameraError = 'Nhấn “Chụp hóa đơn” để mở camera');
+      }
+      return;
+    }
+
     if (_cameraInitializing) return;
     _cameraInitializing = true;
     try {
@@ -185,44 +198,71 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
     });
   }
 
-  Future<void> _startAIScan() async{
+  Future<void> _startAIScan() async {
+    if (kIsWeb) {
+      try {
+        final image = await ImagePicker().pickImage(
+          source: ImageSource.camera,
+          imageQuality: 80,
+          maxWidth: 1600,
+        );
+        if (image == null || !mounted) return;
+
+        final bytes = await image.readAsBytes();
+        if (!mounted) return;
+
+        setState(() {
+          _capturedImage = image;
+          _capturedImageBytes = bytes;
+          _isScanning = false;
+        });
+      } catch (e) {
+        if (mounted) {
+          setState(() => _cameraError =
+              'Không thể mở camera. Hãy cho phép Camera trong trình duyệt.');
+          _snack('Không thể mở camera: $e', color: AppColors.red);
+        }
+      }
+      return;
+    }
+
     if (_cameraController == null || !_cameraController!.value.isInitialized) {
       _snack('Camera chưa sẵn sàng', color: AppColors.red);
       return;
     }
+
     setState(() => _isScanning = true);
     _scanCtrl.repeat(reverse: true);
 
-    try{
+    try {
       final XFile image = await _cameraController!.takePicture();
-      // await Future.delayed(const Duration(seconds: 2));
-
       if (!mounted) return;
 
       _scanCtrl.stop();
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
 
       setState(() {
         _capturedImage = image;
+        _capturedImageBytes = bytes;
         _isScanning = false;
-
-        // _amountCtrl.text = '125.000'; // Số tiền nhận diện được
-        // _noteCtrl.text = 'Hóa đơn cửa hàng - AI Scan';
-
-        // Tự động chọn danh mục phù hợp nếu cần
-        // if (_filteredCats.isNotEmpty) {
-        //   _selectedCat = _filteredCats.first;
-        // }
       });
-    }catch(e){
+    } catch (e) {
       _scanCtrl.stop();
-      setState(() => _isScanning = false);
-      _snack('Lỗi khi chụp ảnh: $e', color: AppColors.red);
+      if (mounted) {
+        setState(() => _isScanning = false);
+        _snack('Lỗi khi chụp ảnh: $e', color: AppColors.red);
+      }
     }
   }
 
   Future<void> _toggleFlash() async {
+    if (kIsWeb) {
+      _snack('Web dùng đèn flash theo thiết bị, không hỗ trợ điều khiển tại đây.', color: AppColors.red);
+      return;
+    }
     final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized || _capturedImage != null) return;
+    if (controller == null || !controller.value.isInitialized || _capturedImageBytes != null) return;
     try {
       final enabled = !_flashEnabled;
       await controller.setFlashMode(enabled ? FlashMode.torch : FlashMode.off);
@@ -233,8 +273,9 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
   }
 
   Future<void> _focusCamera(TapDownDetails details, Size size) async {
+    if (kIsWeb) return;
     final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized || _capturedImage != null || size.isEmpty) return;
+    if (controller == null || !controller.value.isInitialized || _capturedImageBytes != null || size.isEmpty) return;
     final point = Offset((details.localPosition.dx / size.width).clamp(0.0, 1.0), (details.localPosition.dy / size.height).clamp(0.0, 1.0));
     setState(() => _focusPoint = point);
     try {
@@ -247,58 +288,64 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
     }
   }
 
-  void _retakePhoto() => setState(() => _capturedImage = null);
+  void _retakePhoto() => setState(() {
+    _capturedImage = null;
+    _capturedImageBytes = null;
+  });
 
   Future<void> _useCapturedPhoto() async {
     final image = _capturedImage;
     if (image == null) return;
-    setState(() => _capturedImage = null);
+    setState(() {
+      _capturedImage = null;
+      _capturedImageBytes = null;
+    });
     await processDetailed(image);
   }
-  //doc van ban tu hinh anh
+
+  // Đọc text từ hóa đơn trên cả web và thiết bị di động.
   Future<void> processDetailed(XFile image) async {
     if (!mounted) return;
 
+    final bytes = await image.readAsBytes();
+    if (!mounted) return;
+
     setState(() {
-      _previewImage = File(image.path);
+      _previewImageBytes = bytes;
       _isScanning = true;
       _isLoading = true;
     });
 
-    // Ép hiệu ứng chạy lại từ đầu và lặp liên tục
     _scanCtrl.repeat(reverse: true);
     try {
-      // Gửi trực tiếp FILE ảnh sang AI, không cần qua ML Kit lấy text trước
-      final File imageFile = File(image.path);
-      final cleanData = await _geminiServices.scanReceipt(imageFile);
+      final cleanData = await _geminiServices.scanReceipt(bytes);
+      if (!mounted) return;
 
-      if (cleanData != null && mounted) {
+      if ((cleanData['total'] as num? ?? 0) > 0 && _categories.isNotEmpty) {
         setState(() {
-          // Cập nhật số tiền
-          _amountCtrl.text = cleanData['total']?.toString() ?? "";
-
-          // Logic chọn Category
-          String idFromAI = cleanData['categoryId'];
-          _selectedCat = SampleData.categories.firstWhere(
-                (cat) => cat.id == idFromAI,
-            orElse: () => SampleData.categories[0], // Nếu không thấy thì mặc định mục đầu tiên
+          _amountCtrl.text = cleanData['total']?.toString() ?? '';
+          final idFromAI = cleanData['categoryId']?.toString();
+          _selectedCat = _categories.firstWhere(
+            (cat) => cat.id == idFromAI,
+            orElse: () => _categories.first,
           );
         });
-        _snack("Đọc hóa đơn hoàn tất!");
+        _snack('Đọc hóa đơn hoàn tất!');
       } else {
-        _snack("AI không nhận diện được hóa đơn này", color: AppColors.red);
+        _snack('AI không nhận diện được hóa đơn này', color: AppColors.red);
       }
     } catch (e) {
-      print("Lỗi xử lý: $e");
-      _snack("Lỗi hệ thống khi quét ảnh", color: AppColors.red);
+      if (!mounted) return;
+      debugPrint('Lỗi xử lý: $e');
+      _snack('Lỗi hệ thống khi quét ảnh', color: AppColors.red);
     } finally {
       if (mounted) {
         setState(() {
           _isScanning = false;
           _isLoading = false;
-          _previewImage = null;
+          _previewImageBytes = null;
         });
-        _scanCtrl.stop(); // Dừng hiệu ứng thanh quét
+        _scanCtrl.stop();
       }
     }
   }
@@ -341,6 +388,15 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
     if (picked != null) setState(() => _selectedDate = picked);
   }
 
+  Future<void> _createWallet() async {
+    final wallet = await Navigator.push<WalletModel>(
+      context,
+      MaterialPageRoute(builder: (_) => AddWalletScreen(userId: widget.userId)),
+    );
+    if (!mounted || wallet == null) return;
+    context.read<WalletBloc>().add(AddWallet(wallet));
+  }
+
   Future<void> _save() async {
     // 1. Kiểm tra đầu vào (Validate)
     final amountText = _amountCtrl.text.replaceAll('.', '');
@@ -349,11 +405,23 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
       return;
     }
 
-    if (_txType != TransactionType.transfer && _selectedCat == null) {
+    final transfer = _txType == TransactionType.transfer;
+    final categoryId = transfer ? 'TRANSFER_SYSTEM' : _selectedCat?.id;
+    if (categoryId == null) {
       _snack('Vui lòng chọn danh mục', color: AppColors.red);
       return;
     }
 
+    final wallet = transfer ? _transferFrom : _selectedWallet;
+    final destination = transfer ? _transferTo : null;
+    if (wallet == null) {
+      _snack('Vui lòng tạo hoặc chọn ví trước khi lưu', color: AppColors.red);
+      return;
+    }
+    if (transfer && (destination == null || destination.id == wallet.id)) {
+      _snack('Vui lòng chọn hai ví khác nhau', color: AppColors.red);
+      return;
+    }
     // 2. Bắt đầu quá trình lưu
     setState(() => _isLoading = true);
 
@@ -362,9 +430,9 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
 
       await transactionStorage.saveTransaction(
         userId: widget.userId,
-        categoryId: _txType == TransactionType.transfer ? 'TRANSFER_SYSTEM' : _selectedCat!.id,
-        walletId: _txType == TransactionType.transfer ? _transferFrom!.id : _selectedWallet!.id,
-        toWalletId: _txType == TransactionType.transfer ? _transferTo!.id : null,
+        categoryId: categoryId,
+        walletId: wallet.id,
+        toWalletId: destination?.id,
         amount: finalAmount,
         type: _txType,
         note: _noteCtrl.text.trim(),
@@ -413,7 +481,7 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
         builder: (context, state) {
           List<WalletModel> currentWallets = [];
 
-          if (state is WalletLoading) {
+          if (state is WalletLoading || state is WalletInitial) {
             return const Center(
               child: CircularProgressIndicator(color: AppColors.gold),
             );
@@ -421,23 +489,25 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
 
           if (state is WalletLoaded) {
             currentWallets = state.wallets;
-            // Khởi tạo ví mặc định khi dữ liệu vừa tải xong
-            if (_selectedWallet == null && currentWallets.isNotEmpty) {
-              _selectedWallet = currentWallets.first;
-              _transferFrom = currentWallets.first;
-              _transferTo = currentWallets.length > 1
-                  ? currentWallets[1]
-                  : null;
+            WalletModel? resolve(WalletModel? selected, {String? excluding}) {
+              final options = currentWallets.where((w) => w.id != excluding);
+              return options.where((w) => w.id == selected?.id).firstOrNull ??
+                  options.firstOrNull;
             }
+            _selectedWallet = resolve(_selectedWallet);
+            _transferFrom = resolve(_transferFrom);
+            _transferTo = resolve(_transferTo, excluding: _transferFrom?.id);
           } else if (state is WalletError) {
             return Center(
-              child: Text(
-                state.message,
-                style: const TextStyle(color: Colors.white),
+              child: TextButton(
+                onPressed: () => context.read<WalletBloc>().add(LoadWallets(widget.userId)),
+                child: const Text('Không thể tải ví. Nhấn để thử lại'),
               ),
             );
           }
 
+          final needsWallet = currentWallets.isEmpty ||
+              (_txType == TransactionType.transfer && currentWallets.length < 2);
           return FadeTransition(
             opacity: _fadeAnim,
             child: SafeArea(
@@ -484,14 +554,16 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
                             }
                             },
                           controller: _cameraController,
-                          previewImage: _previewImage,
-                          capturedImage: _capturedImage,
+                          previewImageBytes: _previewImageBytes,
+                          capturedImageBytes: _capturedImageBytes,
                           cameraError: _cameraError,
                           focusPoint: _focusPoint,
                           flashEnabled: _flashEnabled,
                           onFlashToggle: _toggleFlash,
                           onFocus: _focusCamera,
                           onRetake: _retakePhoto,
+                          onCrop: _cropCapturedImage,
+                          capturedImage: _capturedImage,
                           onUsePhoto: _useCapturedPhoto,
                         ),
                       ),
@@ -512,13 +584,26 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
                                   setState(() => _selectedCat = cat),
                             ),
                             SizedBox(height: 16.h),
+                          ],
+                          if (needsWallet)
+                            OutlinedButton.icon(
+                              onPressed: _createWallet,
+                              icon: const Icon(Icons.add, color: AppColors.gold),
+                              label: Text(
+                                currentWallets.isEmpty
+                                    ? 'Tạo ví để lưu giao dịch'
+                                    : 'Thêm ví thứ hai để chuyển tiền',
+                                style: const TextStyle(color: AppColors.gold),
+                              ),
+                            )
+                          else if (_txType != TransactionType.transfer)
                             WalletSection(
                               wallets: currentWallets,
                               selectedWallet: _selectedWallet,
                               onSelected: (w) =>
                                   setState(() => _selectedWallet = w),
-                            ),
-                          ] else ...[
+                            )
+                          else ...[
                             TransferSection(
                               wallets: currentWallets,
                               fromWallet: _transferFrom,
@@ -558,7 +643,8 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
                     ),
                   ),
                   SliverToBoxAdapter(child: SizedBox(height: 24.h)),
-                  SliverToBoxAdapter(child: _buildSaveButton()),
+                  if (!needsWallet)
+                    SliverToBoxAdapter(child: _buildSaveButton()),
                   SliverToBoxAdapter(child: SizedBox(height: 32.h)),
                 ],
               ),
@@ -870,4 +956,43 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
       letterSpacing: 0.3,
     ),
   );
+
+  Future<void> _cropCapturedImage() async {
+    final image = _capturedImage;
+    if (image == null) return;
+
+    try {
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: image.path,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        compressQuality: 90,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Cắt hóa đơn',
+            toolbarColor: AppColors.bg,
+            toolbarWidgetColor: Colors.white,
+            lockAspectRatio: false,
+            hideBottomControls: false,
+          ),
+          IOSUiSettings(title: 'Cắt hóa đơn', doneButtonTitle: 'Xong', cancelButtonTitle: 'Huỷ'),
+          WebUiSettings(context: context, presentStyle: WebPresentStyle.dialog),
+        ],
+      );
+
+      if (cropped == null) return;
+      final xFile = XFile(cropped.path);
+      final bytes = await xFile.readAsBytes();
+
+      setState(() {
+        _capturedImage = xFile;
+        _capturedImageBytes = bytes;
+      });
+      await processDetailed(xFile);
+    } catch (e) {
+      if (mounted) {
+        _snack('Không thể cắt ảnh: $e', color: AppColors.red);
+      }
+    }
+  }
 }

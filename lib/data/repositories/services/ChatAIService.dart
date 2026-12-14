@@ -1,9 +1,15 @@
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../model/TransactionModel.dart';
 
 class ChatAIService {
   static const String _apiKey = String.fromEnvironment('GROQ_API_KEY');
+  static const String _proxyUrl = String.fromEnvironment(
+    'GROQ_PROXY_URL',
+    defaultValue: 'https://expense-tracker-groq.expense-tracker-40788.workers.dev/chat',
+  );
   final String _url = "https://api.groq.com/openai/v1/chat/completions";
 
   static const Map<String, String> categoryNames = {
@@ -34,9 +40,9 @@ class ChatAIService {
       List<TransactionModel> allTransactions,
       double balance,
       ) async {
-    if (_apiKey.isEmpty) {
+    if (kIsWeb ? _proxyUrl.isEmpty : _apiKey.isEmpty) {
       return {
-        'reply': 'AI chưa được cấu hình. Vui lòng thêm GROQ_API_KEY.',
+        'reply': 'Trợ lý AI chưa khả dụng trên thiết bị này. Bạn vẫn có thể hỏi “Số dư hiện tại là bao nhiêu?” để xem tổng số dư từ các ví.',
         'extracted_data': null,
       };
     }
@@ -70,11 +76,13 @@ class ChatAIService {
       statsThisYear: statsThisYear,
     );
 
-    debugPrint('[AI] Balance: $balance');
-    debugPrint('[AI] Today expense: ${statsToday['totalExpense']}');
-    debugPrint('[AI] This month expense: ${statsThisMonth['totalExpense']}');
-
     try {
+      if (kIsWeb) {
+        return await _getWebResponse(
+          userMessage,
+          _buildSystemPrompt(systemData, daysLeft, const []),
+        );
+      }
       final response = await http.post(
         Uri.parse(_url),
         headers: {
@@ -106,6 +114,40 @@ class ChatAIService {
     } catch (e) {
       return {"reply": "Lỗi hệ thống: $e", "extracted_data": null};
     }
+  }
+
+  Future<Map<String, dynamic>> _getWebResponse(
+    String message,
+    String context,
+  ) async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) {
+      return {
+        'reply': 'Hãy đăng nhập lại để sử dụng trợ lý AI.',
+        'extracted_data': null,
+      };
+    }
+    final response = await http.post(
+      Uri.parse(_proxyUrl),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'message': message, 'context': context}),
+    ).timeout(const Duration(seconds: 35));
+
+    if (response.statusCode == 200) {
+      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    }
+    return {
+      'reply': switch (response.statusCode) {
+        401 => 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
+        413 => 'Câu hỏi quá dài. Hãy thử rút ngắn câu hỏi.',
+        429 => 'Trợ lý đang nhận quá nhiều yêu cầu. Hãy thử lại sau một phút.',
+        _ => 'Trợ lý AI tạm thời chưa phản hồi. Hãy thử lại sau.',
+      },
+      'extracted_data': null,
+    };
   }
 
   Map<String, DateTime> _rangeToday(DateTime now) {
@@ -334,7 +376,4 @@ QUY TẮC BẮT BUỘC:
     );
   }
 
-  void debugPrint(String msg) {
-    print(msg);
-  }
 }

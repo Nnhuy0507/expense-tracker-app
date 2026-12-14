@@ -1,0 +1,19 @@
+name = "expense-tracker-groq"
+main = "src/index.js"
+compatibility_date = "2026-12-12"
+workers_dev = true
+preview_urls = false
+
+[vars]
+FIREBASE_PROJECT = "expense-tracker-40788"
+WEB_ORIGIN = "https://expense-tracker-40788.web.app"
+
+[[ratelimits]]
+name = "CHAT_RATE_LIMIT"
+namespace_id = "40788"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "OCR_RATE_LIMIT"
+namespace_id = "40789"
+simple = { limit = 4, period = 60 }
