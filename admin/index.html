@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>DoctorĐồng · Quản trị</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <!-- Đăng nhập -->
+  <section id="login-view" class="login">
+    <form id="login-form" class="login-card">
+      <div class="brand big"><span class="logo">₫</span> DoctorĐồng</div>
+      <p class="muted">Trang quản trị · chỉ dành cho tài khoản admin</p>
+      <label>Email<input id="login-email" type="email" autocomplete="username" required></label>
+      <label>Mật khẩu<input id="login-password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="error"></p>
+      <button class="btn primary full" type="submit" id="login-btn">Đăng nhập</button>
+    </form>
+  </section>
+
+  <!-- Ứng dụng -->
+  <div id="app-view" class="layout hidden">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">₫</span> DoctorĐồng <small>Admin</small></div>
+      <nav id="nav">
+        <a href="#dashboard" data-view="dashboard">📊 Tổng quan</a>
+        <a href="#users" data-view="users">👥 Người dùng</a>
+        <a href="#transactions" data-view="transactions">💳 Giao dịch</a>
+        <a href="#categories" data-view="categories">🏷️ Danh mục</a>
+        <a href="#ratings" data-view="ratings">⭐ Đánh giá</a>
+        <a href="#logs" data-view="logs">🧾 Nhật ký</a>
+      </nav>
+      <div class="sidebar-foot">
+        <div id="admin-email" class="muted small"></div>
+        <button id="logout-btn" class="btn ghost full">Đăng xuất</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <h1 id="view-title">Tổng quan</h1>
+        <button id="reload-btn" class="btn ghost">⟳ Tải lại dữ liệu</button>
+      </header>
+      <div id="loading" class="loading hidden">Đang tải dữ liệu…</div>
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <div id="modal" class="modal hidden"><div class="modal-card" id="modal-card"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="/admin/admin.js"></script>
+</body>
+</html>

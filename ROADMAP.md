@@ -1,6 +1,6 @@
 # Expense Tracker — Kế hoạch phát triển V2
 
-Ghi nhận ngày 14/12/2026. Mục tiêu là phát triển ứng dụng quản lý chi tiêu thành trợ lý tài chính cá nhân trên điện thoại và web. Các hạng mục V2 dưới đây là đề xuất để thảo luận, chưa được triển khai theo kế hoạch này.
+Ghi nhận ngày 14/12/2026. Mục tiêu là phát triển ứng dụng quản lý chi tiêu thành trợ lý tài chính cá nhân trên điện thoại và web. Các hạng mục V2 dưới đây là đề xuất ban đầu. Xem [kiểm kê tính năng](FEATURES.md) để biết phần nào đã được triển khai và các giới hạn hiện tại.
 
 ## Những quyết định đã thống nhất
 
@@ -31,7 +31,7 @@ Trang Cá nhân nhóm theo tài khoản, quản lý tài chính, cá nhân hóa,
 | Phiên bản | Phạm vi đề xuất |
 | --- | --- |
 | V2.1 | Lọc tuần, tháng, quý, năm và so sánh cùng kỳ. Biểu đồ vành khuyên theo danh mục, đường số dư, cột thu chi, vùng tích lũy, radar sức khỏe tài chính. Lịch tô màu theo mức chi, chi tiết từng ngày, báo cáo PDF. |
-| V2.2 | Mục tiêu tiết kiệm có ảnh, hạn, tiến độ, mức cần tiết kiệm mỗi ngày và lịch sử nạp rút. Quản lý vay và cho vay, trả từng phần, lãi tùy chọn, nhắc hạn. Giao dịch định kỳ, chuyển ví, nhiều tiền tệ. Bắt đầu với số dư quản lý thủ công. |
+| V2.2 | Mục tiêu tiết kiệm có ảnh, hạn, tiến độ, mức cần tiết kiệm mỗi ngày và lịch sử nạp rút. Quản lý vay và cho vay, trả từng phần, lãi tùy chọn, nhắc hạn. Chuyển ví, nhiều tiền tệ. Bắt đầu với số dư quản lý thủ công. |
 | V2.3 | Nhập nhiều giao dịch bằng văn bản hoặc giọng nói. AI phân tích, lập kế hoạch, dự báo và tùy chọn giọng điệu. Hiển thị biểu đồ, lịch sử chat, gợi ý và thẻ xác nhận trước khi lưu giao dịch. Tính số liệu từ dữ liệu thực, ghi rõ phần dự báo. |
 | V2.4 | Chuỗi ngày ghi chép, huy hiệu, điểm kinh nghiệm, thử thách tuần, linh vật heo đất và hiệu ứng hoàn thành mục tiêu. Ngôn ngữ, mã PIN, sinh trắc học trên thiết bị hỗ trợ, quản lý thiết bị, nhập dữ liệu, xuất Excel và sao lưu. |
 

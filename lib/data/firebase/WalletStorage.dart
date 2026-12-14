@@ -23,7 +23,11 @@ class WalletStorage {
       type: type,
       cardNumber: cardNumber,
     );
-    await docRef.set(wallet.toJson());
+    await docRef.set({
+      ...wallet.toJson(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'openingBalance': balance,
+    });
     return wallet;
   }
 

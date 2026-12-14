@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../core/widget/Main_bottom_nav.dart';
+import '../auth/admin_guard.dart';
 import '../auth/screens/LoginScreen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -157,13 +158,17 @@ class _SplashScreenState extends State<SplashScreen>
     await _exitCtrl.forward();
     if (!mounted) return;
 
-    // ✅ Điều kiện rõ ràng: cần CẢ HAI đều tồn tại mới vào HomePage
+    // ✅ Điều kiện rõ ràng: cần CẢ HAI đều tồn tại và không phải admin mới vào HomePage
     final Widget nextScreen;
-    if (firebaseUser != null && getUserData != null) {
+    if (firebaseUser != null &&
+        getUserData != null &&
+        firebaseUser.uid == getUserData.id &&
+        !await AdminGuard.blockIfAdmin(firebaseUser.uid)) {
       nextScreen = MainNavigationScreen(user: getUserData);
     } else {
-      // Dù lý do gì (chưa login, mất prefs, v.v.) → về Login
+      // Dù lý do gì (chưa login, mất prefs, tài khoản admin, v.v.) → về Login
       await FirebaseAuth.instance.signOut(); // đảm bảo clean state
+      await UserPrefsService.clearUser();
       nextScreen = const LoginScreen();
     }
 

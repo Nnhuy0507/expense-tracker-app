@@ -2,48 +2,115 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Admin = có document Admins/{uid}. Chỉ cấp được bằng script phía máy chủ.
+    function isAdmin() {
+      return signedIn()
+          && exists(/databases/$(database)/documents/Admins/$(request.auth.uid));
+    }
+
+    function ownsExisting() {
+      return signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function ownsIncoming() {
+      return signedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
     match /Users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if signedIn() && request.auth.uid == userId;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /RecurringReminders/{id} {
+      function owner() {
+        return signedIn() && resource.data.userId == request.auth.uid;
+      }
+      function validReminder() {
+        let d = request.resource.data;
+        return signedIn() && d.userId == request.auth.uid
+          && d.name is string && d.name.size() > 0 && d.amount is number && d.amount > 0
+          && d.repeat in ['weekly','monthly','yearly']
+          && d.dueDay is int && d.dueDay >= 1 && d.dueDay <= (d.repeat == 'weekly' ? 7 : 31)
+          && d.dueMonth is int && d.dueMonth >= 1 && d.dueMonth <= 12
+          && d.remindDaysBefore in [0,1,3,5,7] && d.autoRecordExpense is bool
+          && d.categoryId is string && d.walletId is string && (!d.autoRecordExpense || d.walletId.size() > 0)
+          && d.isPaid is bool && (d.isPaid ? d.paidAt is timestamp : d.paidAt == null);
+      }
+      allow read, delete: if owner() || isAdmin();
+      allow create: if validReminder() && !request.resource.data.isPaid;
+      allow update: if owner() && validReminder();
+    }
+
+    match /Plans/{planId} {
+      allow read, delete: if ownsExisting() || isAdmin();
+      allow create: if ownsIncoming()
+          && request.resource.data.revision == 0 && request.resource.data.paid == 0
+          && request.resource.data.kind in ['goal', 'loan']
+          && request.resource.data.amount > 0;
+      allow update: if ownsExisting() && ownsIncoming()
+          && resource.data.kind in ['goal', 'loan']
+          && request.resource.data.kind == resource.data.kind
+          && request.resource.data.revision == resource.data.revision + 1
+          && request.resource.data.amount > 0
+          && request.resource.data.paid >= 0
+          && request.resource.data.paid <= request.resource.data.amount;
+    }
+
+    match /PlanEntries/{entryId} {
+      allow read, delete: if ownsExisting() || isAdmin();
+      allow create: if ownsIncoming();
     }
 
     match /Wallets/{walletId} {
-      allow read, delete: if request.auth != null
-          && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null
-          && request.resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.userId == request.auth.uid;
+      allow read, delete: if ownsExisting() || isAdmin();
+      allow create: if ownsIncoming();
+      allow update: if (ownsExisting() && ownsIncoming()) || isAdmin();
     }
 
     match /Transactions/{transactionId} {
-      allow read, delete: if request.auth != null
-          && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null
-          && request.resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.userId == request.auth.uid;
+      allow read, delete: if ownsExisting() || isAdmin();
+      allow create: if ownsIncoming();
+      allow update: if (ownsExisting() && ownsIncoming()) || isAdmin();
     }
 
     match /Budgets/{budgetId} {
-      allow read, delete: if request.auth != null
-          && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null
-          && request.resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.userId == request.auth.uid;
+      allow read, delete: if ownsExisting() || isAdmin();
+      allow create: if ownsIncoming();
+      allow update: if (ownsExisting() && ownsIncoming()) || isAdmin();
     }
 
+    // Danh mục dùng chung (isGlobal == true) do admin quản lý;
+    // danh mục tự tạo theo tài khoản giữ nguyên userId == request.auth.uid.
     match /Categories/{categoryId} {
-      allow read, delete: if request.auth != null
-          && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null
+      allow read: if resource.data.isGlobal == true || ownsExisting() || isAdmin();
+      allow create: if (isAdmin() && request.resource.data.isGlobal == true)
+          || (ownsIncoming() && !('isGlobal' in request.resource.data));
+      allow update: if (isAdmin() && request.resource.data.isGlobal == true)
+          || (ownsExisting() && ownsIncoming() && !('isGlobal' in request.resource.data));
+      allow delete: if isAdmin() || ownsExisting();
+    }
+
+    // Đánh giá ứng dụng: mỗi người một document (id = uid)
+    match /AppRatings/{userId} {
+      allow create, update: if signedIn() && request.auth.uid == userId
           && request.resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null
-          && resource.data.userId == request.auth.uid
-          && request.resource.data.userId == request.auth.uid;
+      allow read: if (signedIn() && request.auth.uid == userId) || isAdmin();
+      allow delete: if (signedIn() && request.auth.uid == userId) || isAdmin();
+    }
+
+    match /Admins/{userId} {
+      allow read: if (signedIn() && request.auth.uid == userId) || isAdmin();
+      allow write: if false;
+    }
+
+    match /AdminLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.adminUid == request.auth.uid;
+      allow update, delete: if false;
     }
   }
 }

@@ -1,3 +1,5 @@
+import '../admin_guard.dart';
+import '../session_method.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:expense_tracker/core/widget/Main_bottom_nav.dart';
 import 'package:expense_tracker/data/model/UserModel.dart';
@@ -9,21 +11,64 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/helper/aleart.dart';
+import 'ForgotPasswordScreen.dart';
 import 'RegisterScreen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final Future<bool> Function()? onBiometric;
+  final VoidCallback? onAuthenticated;
+  final Future<void> Function()? onSignOut;
+  final bool justEnabled;
+  const LoginScreen({
+    super.key,
+    this.onBiometric,
+    this.onAuthenticated,
+    this.onSignOut,
+    this.justEnabled = false,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
   static Future<void>? _googleInitialization;
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _checking = false;
+  String? _notice;
+  Future<void> _biometric() async {
+    if (_isLoading) return;
+    final verify = widget.onBiometric;
+    if (verify == null) {
+      setState(
+        () => _notice =
+            'Chỉ hỗ trợ đăng nhập bằng email và mật khẩu. Hãy đăng nhập thủ công rồi bật sinh trắc học trong Cài đặt → Bảo mật.',
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isLoading = true;
+      _checking = true;
+      _notice = null;
+    });
+    bool valid = false;
+    try {
+      valid = await verify();
+    } finally {
+      if (mounted)
+        setState(() {
+          _isLoading = false;
+          _checking = false;
+          if (!valid) _notice = 'Xác minh chưa thành công';
+        });
+    }
+  }
+
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
@@ -76,6 +121,21 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     }
   }
 
+  Future<void> _openForgotPassword() async {
+    final email = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          initialEmail: _emailController.text.trim(),
+        ),
+      ),
+    );
+    if (email != null && mounted) {
+      _emailController.text = email;
+      _passwordController.clear();
+    }
+  }
+
   Future<UserCredential> _signInWithGoogle() async {
     final auth = FirebaseAuth.instance;
     if (kIsWeb) {
@@ -105,12 +165,30 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
               password: _passwordController.text,
             );
       final authUser = credential.user;
-      if (authUser == null) throw Exception('Không thể lấy thông tin tài khoản');
+      if (authUser == null)
+        throw Exception('Không thể lấy thông tin tài khoản');
 
+      if (await AdminGuard.blockIfAdmin(authUser.uid)) {
+        if (mounted) {
+          displayMessageToUser(
+            context,
+            AdminGuard.blockedMessage,
+            isSuccess: false,
+          );
+        }
+        return;
+      }
+
+      SessionMethod.record(
+        authUser.uid,
+        withGoogle ? 'google.com' : 'password',
+      );
       final firestore = FirebaseFirestore.instance;
       final uid = authUser.uid;
       final profile = firestore.collection('Users').doc(uid);
-      final user = await firestore.runTransaction<UserModel>((transaction) async {
+      final user = await firestore.runTransaction<UserModel>((
+        transaction,
+      ) async {
         final data = (await transaction.get(profile)).data();
         if (data != null) return UserModel.fromJson(data);
 
@@ -124,22 +202,36 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         return newUser;
       });
       await UserPrefsService.saveUser(user);
+      if (!withGoogle) TextInput.finishAutofillContext();
       if (!mounted) return;
-      Navigator.push(context, PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) => MainNavigationScreen(user: user,),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          const begin = Offset(1.0, 0.0);  // Bắt đầu bên phải màn hình
-          const end = Offset.zero;          // Kết thúc ở vị trí hiện tại
-          final tween = Tween(begin: begin, end: end);
-          final curvedAnimation = CurvedAnimation(parent: animation, curve: Curves.ease);
+      if (widget.onAuthenticated != null) {
+        widget.onAuthenticated!();
+        return;
+      }
+      Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              MainNavigationScreen(user: user),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            const begin = Offset(1.0, 0.0); // Bắt đầu bên phải màn hình
+            const end = Offset.zero; // Kết thúc ở vị trí hiện tại
+            final tween = Tween(begin: begin, end: end);
+            final curvedAnimation = CurvedAnimation(
+              parent: animation,
+              curve: Curves.ease,
+            );
 
-          return SlideTransition(
-            position: tween.animate(curvedAnimation),
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 1000),  // thời gian chuyển cảnh
-      ));
+            return SlideTransition(
+              position: tween.animate(curvedAnimation),
+              child: child,
+            );
+          },
+          transitionDuration: const Duration(
+            milliseconds: 1000,
+          ), // thời gian chuyển cảnh
+        ),
+      );
     } on GoogleSignInException catch (error) {
       if (context.mounted && error.code != GoogleSignInExceptionCode.canceled) {
         displayMessageToUser(
@@ -197,7 +289,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: [_gold.withValues(alpha: 0.18), _gold.withValues(alpha: 0.0)],
+                  colors: [
+                    _gold.withValues(alpha: 0.18),
+                    _gold.withValues(alpha: 0.0),
+                  ],
                 ),
               ),
             ),
@@ -234,10 +329,23 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     children: [
                       SizedBox(height: 48.h),
                       _buildHeader(),
-                      SizedBox(height: 52.h),
-                      _buildFormCard(),
+                      SizedBox(
+                        height: widget.onBiometric == null ? 52.h : 18.h,
+                      ),
+                      AutofillGroup(child: _buildFormCard()),
                       SizedBox(height: 28.h),
-                      _buildRegisterLink(),
+                      if (widget.onSignOut == null)
+                        _buildRegisterLink()
+                      else
+                        Center(
+                          child: TextButton(
+                            onPressed: _isLoading ? null : widget.onSignOut,
+                            child: const Text(
+                              'Đăng xuất phiên đã lưu',
+                              style: TextStyle(color: _textSecondary),
+                            ),
+                          ),
+                        ),
                       SizedBox(height: 32.h),
                     ],
                   ),
@@ -292,7 +400,9 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         ),
         SizedBox(height: 10.h),
         Text(
-          'Đăng nhập để quản lý tài chính của bạn',
+          widget.onBiometric == null
+              ? 'Đăng nhập để quản lý tài chính của bạn'
+              : 'Dùng nút khuôn mặt để mở phiên đã lưu hoặc đăng nhập bằng tài khoản khác.',
           style: TextStyle(fontSize: 15.sp, color: _textSecondary, height: 1.5),
         ),
       ],
@@ -339,17 +449,69 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           SizedBox(height: 12.h),
           Align(
             alignment: Alignment.centerRight,
-            child: Text(
-              'Quên mật khẩu?',
-              style: TextStyle(
-                fontSize: 13.sp,
-                color: _gold,
-                fontWeight: FontWeight.w500,
+            child: GestureDetector(
+              onTap: _isLoading ? null : _openForgotPassword,
+              child: Text(
+                'Quên mật khẩu?',
+                style: TextStyle(
+                  fontSize: 13.sp,
+                  color: _gold,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
           SizedBox(height: 24.h),
-          _buildLoginButton(),
+          Row(
+            children: [
+              Expanded(child: _buildLoginButton()),
+              const SizedBox(width: 12),
+              SizedBox.square(
+                dimension: 54.h.clamp(48.0, 64.0).toDouble(),
+                child: IconButton(
+                  key: const ValueKey('biometric-login'),
+                  tooltip: 'Đăng nhập bằng sinh trắc học',
+                  onPressed: _isLoading ? null : _biometric,
+                  style: IconButton.styleFrom(
+                    foregroundColor: _gold,
+                    backgroundColor: _gold.withValues(alpha: 0.10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: _gold),
+                    ),
+                  ),
+                  icon: _checking
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _gold,
+                          ),
+                        )
+                      : const Icon(Icons.face_retouching_natural, size: 29),
+                ),
+              ),
+            ],
+          ),
+          if (_notice != null ||
+              widget.justEnabled ||
+              widget.onBiometric != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _notice ??
+                  (widget.justEnabled
+                      ? 'Đã bật xác thực sinh trắc học. Nhấn biểu tượng khuôn mặt để thử ngay.'
+                      : 'Face ID · Vân tay · Mã thiết bị'),
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: _notice != null
+                    ? Colors.orangeAccent
+                    : const Color(0xff77dfb2),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
           SizedBox(height: 20.h),
           _buildDivider(),
           SizedBox(height: 20.h),
@@ -387,6 +549,9 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         SizedBox(height: 8.h),
         TextField(
           controller: controller,
+          autofillHints: controller == _passwordController
+              ? const [AutofillHints.password]
+              : const [AutofillHints.username, AutofillHints.email],
           obscureText: obscure,
           keyboardType: keyboardType,
           style: TextStyle(color: _textPrimary, fontSize: 15.sp),
@@ -437,7 +602,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           ),
           elevation: 0,
         ),
-        child: _isLoading
+        child: _isLoading && !_checking
             ? SizedBox(
                 width: 22.w,
                 height: 22.w,

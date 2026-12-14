@@ -1,3 +1,7 @@
+import 'dart:async';
+import '../../features/page/SettingsPage/exchange_rates.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../features/page/SettingsPage/preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -21,41 +25,74 @@ class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
   final UserModel user;
 
-  const MainNavigationScreen({super.key,required this.user,  this.initialIndex = 0});
+  const MainNavigationScreen({
+    super.key,
+    required this.user,
+    this.initialIndex = 0,
+  });
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  late SettingsPrefs _prefs;
+  late UserModel _profile;
   int _selectedIndex = 0;
   List<Widget> _pages = [];
   late WalletBloc _walletBloc;
   late TransactionBloc _transactionBloc;
-  List<CategoryModel> _categories = List<CategoryModel>.from(SampleData.categories);
+  List<CategoryModel> _categories = List<CategoryModel>.from(
+    SampleData.categories,
+  );
 
   // ── Design tokens (khớp Login / Register) ─────────────────────
-  static const _bg      = Color(0xFF0A0A0F);
+  static const _bg = Color(0xFF0A0A0F);
   static const _surface = Color(0xFF13131A);
-  static const _gold    = Color(0xFFD4A843);
-  static const _border  = Color(0xFF2A2A38);
+  static const _gold = Color(0xFFD4A843);
+  static const _border = Color(0xFF2A2A38);
 
   // ── Nav items ──────────────────────────────────────────────────
   static const _navItems = [
-    _NavMeta(iconPath: 'assets/icons/homepage.png',      label: 'Trang chủ'),
+    _NavMeta(iconPath: 'assets/icons/homepage.png', label: 'Trang chủ'),
     _NavMeta(iconPath: 'assets/icons/AnalyticsPage.png', label: 'Thống kê'),
-    _NavMeta(iconPath: 'assets/icons/addpage.png',       label: 'Thêm'),
-    _NavMeta(iconPath: 'assets/icons/AIPage.png',        label: 'AI'),
-    _NavMeta(iconPath: 'assets/icons/settingpage.png',   label: 'Cài đặt'),
+    _NavMeta(iconPath: 'assets/icons/addpage.png', label: 'Thêm'),
+    _NavMeta(iconPath: 'assets/icons/AIPage.png', label: 'AI'),
+    _NavMeta(iconPath: 'assets/icons/settingpage.png', label: 'Cài đặt'),
   ];
 
   @override
   void initState() {
     super.initState();
+    _profile = widget.user;
     _selectedIndex = widget.initialIndex;
     _walletBloc = WalletBloc()..add(LoadWallets(widget.user.id));
-    _transactionBloc = TransactionBloc()..add(LoadRecentTransactions(widget.user.id));
+    _transactionBloc = TransactionBloc()
+      ..add(LoadRecentTransactions(widget.user.id));
+    _initialize();
+  }
+
+  Timer? _rateTimer;
+  Future<void> _refreshRates() async {
+    if (!ExchangeRates.codes.contains(_prefs.selectedUnit)) return;
+    final old = _prefs.rate;
+    final oldUnit = _prefs.unit;
+    await ExchangeRates.refresh(_prefs.store);
+    if (mounted && (old != _prefs.rate || oldUnit != _prefs.unit)) _loadPages();
+  }
+
+  Future<void> _initialize() async {
+    _prefs = SettingsPrefs(
+      await SharedPreferences.getInstance(),
+      widget.user.id,
+    );
+    if (!mounted) return;
     _loadCategories();
+    _refreshRates();
+    _rateTimer = Timer.periodic(
+      const Duration(hours: 1),
+      (_) => _refreshRates(),
+    );
   }
 
   Future<void> _loadCategories() async {
@@ -67,7 +104,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       });
       _loadPages();
     } catch (_) {
-      _loadPages();
+      if (mounted) _loadPages();
     }
   }
 
@@ -80,45 +117,55 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             BlocProvider.value(value: _transactionBloc),
           ],
           child: HomePage(
-            user: widget.user,
+            initialHidden: _prefs.enabled('hide_balance'),
+            unit: _prefs.unit,
+            rate: _prefs.rate,
+            user: _profile,
             categories: _categories,
           ),
         ),
         BlocProvider.value(
           value: _transactionBloc,
-          child: AnalyticsPage(
-            categories: _categories,
-          ),
+          child: AnalyticsPage(categories: _categories),
         ),
         MultiBlocProvider(
           providers: [
             BlocProvider.value(value: _walletBloc),
             BlocProvider.value(value: _transactionBloc),
           ],
-          child: AddPage(
-            userId: widget.user.id,
+          child: AddPage(userId: widget.user.id, categories: _categories),
+        ),
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: _walletBloc),
+            BlocProvider.value(value: _transactionBloc),
+          ],
+          child: AIPage(user: _profile),
+        ),
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: _walletBloc),
+            BlocProvider.value(value: _transactionBloc),
+          ],
+          child: SettingsPage(
+            prefs: _prefs,
+            onPreferencesChanged: _loadPages,
+            onProfileChanged: (user) {
+              _profile = user;
+              _loadPages();
+            },
+            user: _profile,
             categories: _categories,
+            onCategoriesChanged: _loadCategories,
           ),
         ),
-        MultiBlocProvider(providers: [
-          BlocProvider.value(value: _walletBloc),
-          BlocProvider.value(value: _transactionBloc),
-        ], child: AIPage(user: widget.user,),),
-        MultiBlocProvider(providers: [
-          BlocProvider.value(value: _walletBloc),
-          BlocProvider.value(value: _transactionBloc),
-        ], child: SettingsPage(
-          user: widget.user,
-          categories: _categories,
-          onCategoriesChanged: _loadCategories,
-        ),),
       ];
     });
   }
+
   @override
-
-
   void dispose() {
+    _rateTimer?.cancel();
     _walletBloc.close();
     _transactionBloc.close();
     super.dispose();
@@ -131,17 +178,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ));
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+    );
 
     if (_pages.isEmpty) {
       return const Scaffold(
         backgroundColor: _bg,
-        body: Center(
-          child: CircularProgressIndicator(color: _gold),
-        ),
+        body: Center(child: CircularProgressIndicator(color: _gold)),
       );
     }
 
@@ -168,13 +215,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           child: Row(
             children: List.generate(
               _navItems.length,
-                  (i) => Expanded(child: _NavItem(
-                meta: _navItems[i],
-                isSelected: _selectedIndex == i,
-                onTap: () => _onTap(i),
-                // Tab "Thêm" (index 2) có kiểu đặc biệt
-                isSpecial: i == 2,
-              )),
+              (i) => Expanded(
+                child: _NavItem(
+                  meta: _NavMeta(
+                    iconPath: _navItems[i].iconPath,
+                    label: _prefs.text(_navItems[i].label),
+                  ),
+                  isSelected: _selectedIndex == i,
+                  onTap: () => _onTap(i),
+                  // Tab "Thêm" (index 2) có kiểu đặc biệt
+                  isSpecial: i == 2,
+                ),
+              ),
             ),
           ),
         ),
@@ -190,7 +242,7 @@ class _NavItem extends StatelessWidget {
   final bool isSpecial;
   final VoidCallback onTap;
 
-  static const _gold    = Color(0xFFD4A843);
+  static const _gold = Color(0xFFD4A843);
   static const _inactive = Color(0xFF4A4A5A);
 
   const _NavItem({
@@ -217,10 +269,7 @@ class _NavItem extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isSelected ? _gold : _gold.withValues(alpha: 0.15),
-                border: Border.all(
-                  color: _gold,
-                  width: isSelected ? 0 : 1.5.w,
-                ),
+                border: Border.all(color: _gold, width: isSelected ? 0 : 1.5.w),
               ),
               child: Center(
                 child: Image.asset(
@@ -249,7 +298,9 @@ class _NavItem extends StatelessWidget {
             curve: Curves.easeOut,
             padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 5.h),
             decoration: BoxDecoration(
-              color: isSelected ? _gold.withValues(alpha: 0.12) : Colors.transparent,
+              color: isSelected
+                  ? _gold.withValues(alpha: 0.12)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(20.r),
             ),
             child: AnimatedScale(

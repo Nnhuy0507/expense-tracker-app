@@ -26,12 +26,31 @@
     "hosting":  {
                     "site":  "expense-tracker-40788",
                     "public":  "build/web",
+                    "predeploy": [
+                      "node admin/copy-to-build.js"
+                    ],
+                    "headers": [
+                      {
+                        "source": "**",
+                        "headers": [
+                          {"key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate"}
+                        ]
+                      }
+                    ],
                     "ignore":  [
                                    "firebase.json",
                                    "**/.*",
                                    "**/node_modules/**"
                                ],
                     "rewrites":  [
+                                     {
+                                         "source": "/admin",
+                                         "destination": "/admin/index.html"
+                                     },
+                                     {
+                                         "source": "/admin/**",
+                                         "destination": "/admin/index.html"
+                                     },
                                      {
                                          "destination":  "/index.html",
                                          "source":  "**"

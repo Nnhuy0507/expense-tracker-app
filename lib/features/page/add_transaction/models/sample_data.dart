@@ -1,10 +1,12 @@
 import '../../../../data/firebase/WalletStorage.dart';
 import '../../../../data/model/CategoryModel.dart';
+
 class SampleData {
   final walletStorage = WalletStorage();
   SampleData._();
 
-  static const List<CategoryModel> categories = [
+  /// Danh mục mặc định, dùng khi chưa tải được danh mục từ Firestore.
+  static const List<CategoryModel> defaults = [
     CategoryModel(id: '1',  name: 'Ăn uống',   icon: '🍔', colorHex: '#E05555', type: CategoryType.expense),
     CategoryModel(id: '2',  name: 'Shopping',   icon: '🛍️', colorHex: '#D4A843', type: CategoryType.expense),
     CategoryModel(id: '3',  name: 'Di chuyển',  icon: '🚗', colorHex: '#5B8CFF', type: CategoryType.expense),
@@ -27,4 +29,6 @@ class SampleData {
     CategoryModel(id: '8',  name: 'Thưởng',     icon: '🎁', colorHex: '#D4A843', type: CategoryType.income),
   ];
 
+  /// Danh mục đang dùng. CategoryService.load() thay bằng danh sách admin quản lý.
+  static List<CategoryModel> categories = List.of(defaults);
 }

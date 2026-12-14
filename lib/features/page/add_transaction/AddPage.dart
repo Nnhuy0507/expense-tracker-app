@@ -1,3 +1,5 @@
+import '../planning/voice_entry.dart';
+import 'formatters/vnd_formatter.dart';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -397,6 +399,18 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
     context.read<WalletBloc>().add(AddWallet(wallet));
   }
 
+  Future<void> _voiceEntry() async {
+    final draft = await showDialog<VoiceDraft>(context:context,builder:(_)=>const VoiceEntry());
+    if(!mounted || draft==null)return;
+    setState((){
+      _txType=draft.type;
+      _selectedCat=_categories.where((c)=>c.id==draft.category && c.type.name==draft.type.name).firstOrNull;
+      _amountCtrl.text=VndFormatter.format(draft.amount);
+      _noteCtrl.text=draft.note;
+      _showScanner=false;
+    });
+  }
+
   Future<void> _save() async {
     // 1. Kiểm tra đầu vào (Validate)
     final amountText = _amountCtrl.text.replaceAll('.', '');
@@ -517,6 +531,13 @@ class _AddPageState extends State<AddPage> with TickerProviderStateMixin {
                   SliverToBoxAdapter(child: _buildHeader()),
                   SliverToBoxAdapter(child: SizedBox(height: 20.h)),
                   SliverToBoxAdapter(child: _buildTypeSelector(currentWallets)),
+                  if (_txType != TransactionType.transfer)
+                    SliverToBoxAdapter(child: Center(child: TextButton.icon(
+                      onPressed:_isLoading?null:_voiceEntry,
+                      style:TextButton.styleFrom(foregroundColor:AppColors.gold),
+                      icon:const Icon(Icons.mic_none_rounded),
+                      label:const Text('Nhập nhanh bằng giọng nói'),
+                    ))),
                   SliverToBoxAdapter(child: SizedBox(height: 20.h)),
                   SliverToBoxAdapter(
                     child: AmountSection(

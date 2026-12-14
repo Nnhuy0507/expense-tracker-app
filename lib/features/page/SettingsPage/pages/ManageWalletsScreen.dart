@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -44,7 +45,10 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
   String _fmt(double amount) {
     return amount
         .toStringAsFixed(0)
-        .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]}.');
+        .replaceAllMapped(
+          RegExp(r'(\d)(?=(\d{3})+$)'),
+          (match) => '${match[1]}.',
+        );
   }
 
   @override
@@ -64,7 +68,9 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
                 SliverToBoxAdapter(child: SizedBox(height: 24.h)),
                 _buildWalletListHeader(),
                 _buildWalletList(),
-                SliverToBoxAdapter(child: SizedBox(height: 120.h)), // Chừa chỗ cho nút fixed
+                SliverToBoxAdapter(
+                  child: SizedBox(height: 120.h),
+                ), // Chừa chỗ cho nút fixed
               ],
             ),
 
@@ -83,12 +89,23 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
       pinned: true,
       elevation: 0,
       leading: IconButton(
-        icon: Icon(Icons.arrow_back_ios_new_rounded, color: _textSecondary, size: 18.sp),
+        icon: Icon(
+          Icons.arrow_back_ios_new_rounded,
+          color: _textSecondary,
+          size: 18.sp,
+        ),
         onPressed: () => Navigator.pop(context),
       ),
       centerTitle: true,
-      title: Text('VÍ CỦA TÔI',
-          style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w800, color: _textPrimary, letterSpacing: 1.5)),
+      title: Text(
+        'VÍ CỦA TÔI',
+        style: TextStyle(
+          fontSize: 14.sp,
+          fontWeight: FontWeight.w800,
+          color: _textPrimary,
+          letterSpacing: 1.5,
+        ),
+      ),
     );
   }
 
@@ -100,8 +117,14 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('TỔNG TÀI SẢN HIỆN CÓ',
-                style: TextStyle(fontSize: 11.sp, color: _textSecondary, letterSpacing: 1)),
+            Text(
+              'TỔNG TÀI SẢN HIỆN CÓ',
+              style: TextStyle(
+                fontSize: 11.sp,
+                color: _textSecondary,
+                letterSpacing: 1,
+              ),
+            ),
             SizedBox(height: 8.h),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -109,15 +132,31 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
                 BlocBuilder<WalletBloc, WalletState>(
                   builder: (context, state) {
                     final total = state is WalletLoaded
-                        ? state.wallets.fold<double>(0, (sum, wallet) => sum + wallet.balance)
+                        ? state.wallets.fold<double>(
+                            0,
+                            (sum, wallet) => sum + wallet.balance,
+                          )
                         : 0.0;
-                    return Text(_fmt(total),
-                        style: TextStyle(fontSize: 32.sp, fontWeight: FontWeight.w900, color: _textPrimary));
+                    return Text(
+                      _fmt(total),
+                      style: TextStyle(
+                        fontSize: 32.sp,
+                        fontWeight: FontWeight.w900,
+                        color: _textPrimary,
+                      ),
+                    );
                   },
                 ),
                 Padding(
                   padding: EdgeInsets.only(bottom: 6.h, left: 6.w),
-                  child: Text('₫', style: TextStyle(fontSize: 18.sp, color: _gold, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    '₫',
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      color: _gold,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -134,8 +173,14 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
         padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 10.h),
         child: Row(
           children: [
-            Text('DANH SÁCH CHI TIẾT',
-                style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w700, color: _textSecondary)),
+            Text(
+              'DANH SÁCH CHI TIẾT',
+              style: TextStyle(
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w700,
+                color: _textSecondary,
+              ),
+            ),
             const Spacer(),
             Icon(Icons.tune_rounded, color: _gold, size: 18.sp),
           ],
@@ -155,13 +200,23 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
         }
         if (state is WalletError) {
           return SliverToBoxAdapter(
-            child: Center(child: Text(state.message, style: const TextStyle(color: _textSecondary))),
+            child: Center(
+              child: Text(
+                state.message,
+                style: const TextStyle(color: _textSecondary),
+              ),
+            ),
           );
         }
         final wallets = state is WalletLoaded ? state.wallets : <WalletModel>[];
         if (wallets.isEmpty) {
           return const SliverToBoxAdapter(
-            child: Center(child: Text('Chưa có ví nào', style: TextStyle(color: _textSecondary))),
+            child: Center(
+              child: Text(
+                'Chưa có ví nào',
+                style: TextStyle(color: _textSecondary),
+              ),
+            ),
           );
         }
         return SliverPadding(
@@ -178,6 +233,52 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
   }
 
   // --- Item Ví (Card Design) ---
+  Future<void> _rename(WalletModel wallet) async {
+    var name = wallet.name;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đổi tên ví'),
+        content: TextFormField(
+          initialValue: name,
+          autofocus: true,
+          maxLength: 40,
+          onChanged: (v) => name = v,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Huỷ'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, name.trim()),
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null || result == wallet.name) return;
+    try {
+      if (result.isEmpty) throw FormatException();
+      await FirebaseFirestore.instance
+          .collection('Wallets')
+          .doc(wallet.id)
+          .update({'name': result});
+      if (mounted) widget.walletBloc.add(RefreshWallets(widget.userId));
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.isEmpty
+                  ? 'Tên ví không được để trống'
+                  : 'Không thể cập nhật ví',
+            ),
+          ),
+        );
+    }
+  }
+
   Widget _buildWalletItem(WalletModel wallet) {
     final accent = _colorFromHex(wallet.colorHex);
     final isCash = wallet.type == WalletType.cash;
@@ -214,11 +315,21 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(wallet.name,
-                    style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w700, color: _textPrimary)),
+                Text(
+                  wallet.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w700,
+                    color: _textPrimary,
+                  ),
+                ),
                 if (!isCash && wallet.cardNumber != null)
-                  Text('**** ${wallet.cardNumber}',
-                      style: TextStyle(fontSize: 11.sp, color: _textSecondary)),
+                  Text(
+                    '**** ${wallet.cardNumber!.length > 4 ? wallet.cardNumber!.substring(wallet.cardNumber!.length - 4) : wallet.cardNumber}',
+                    style: TextStyle(fontSize: 11.sp, color: _textSecondary),
+                  ),
               ],
             ),
           ),
@@ -228,10 +339,24 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(_fmt(wallet.balance),
-                  style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800, color: _gold)),
-              Text('VNĐ', style: TextStyle(fontSize: 10.sp, color: _textSecondary)),
+              Text(
+                _fmt(wallet.balance),
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w800,
+                  color: _gold,
+                ),
+              ),
+              Text(
+                'VNĐ',
+                style: TextStyle(fontSize: 10.sp, color: _textSecondary),
+              ),
             ],
+          ),
+          IconButton(
+            tooltip: 'Đổi tên ví',
+            icon: const Icon(Icons.edit_outlined, color: _gold),
+            onPressed: () => _rename(wallet),
           ),
         ],
       ),
@@ -258,14 +383,20 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18.r),
             boxShadow: [
-              BoxShadow(color: _gold.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 8))
+              BoxShadow(
+                color: _gold.withValues(alpha: 0.3),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
             ],
           ),
           child: ElevatedButton(
             onPressed: () async {
               await Navigator.push<WalletModel>(
                 context,
-                MaterialPageRoute(builder: (_) => AddWalletScreen(userId: widget.userId)),
+                MaterialPageRoute(
+                  builder: (_) => AddWalletScreen(userId: widget.userId),
+                ),
               );
               if (mounted) {
                 context.read<WalletBloc>().add(RefreshWallets(widget.userId));
@@ -274,7 +405,9 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: _gold,
               foregroundColor: const Color(0xFF1A1200),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18.r)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18.r),
+              ),
               elevation: 0,
             ),
             child: Row(
@@ -282,8 +415,14 @@ class _ManageWalletsScreenState extends State<ManageWalletsScreen> {
               children: [
                 Icon(Icons.add_circle_outline_rounded, size: 20.sp),
                 SizedBox(width: 10.w),
-                Text('THÊM VÍ MỚI',
-                    style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                Text(
+                  'THÊM VÍ MỚI',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
               ],
             ),
           ),

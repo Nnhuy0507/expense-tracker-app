@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -28,8 +29,38 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
   final Set<String> _customCategoryIds = {};
   bool _loading = false;
 
-  static const _icons = ['🏷️', '🍔', '🛍️', '🚗', '💊', '🎬', '🏠', '📄', '📚', '✈️', '💸', '📈', '🛡️', '🐾', '🎀', '❤️', '💄', '⚽', '📱', '💰', '🎁'];
-  static const _colors = ['#E05555', '#D4A843', '#5B8CFF', '#2ECC8A', '#B05BFF', '#FF8C42', '#7A7A8C'];
+  static const _icons = [
+    '🏷️',
+    '🍔',
+    '🛍️',
+    '🚗',
+    '💊',
+    '🎬',
+    '🏠',
+    '📄',
+    '📚',
+    '✈️',
+    '💸',
+    '📈',
+    '🛡️',
+    '🐾',
+    '🎀',
+    '❤️',
+    '💄',
+    '⚽',
+    '📱',
+    '💰',
+    '🎁',
+  ];
+  static const _colors = [
+    '#E05555',
+    '#D4A843',
+    '#5B8CFF',
+    '#2ECC8A',
+    '#B05BFF',
+    '#FF8C42',
+    '#7A7A8C',
+  ];
 
   @override
   void initState() {
@@ -52,16 +83,20 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
           ..clear()
           ..addAll(customs.map((category) => category.id));
         _categories = [
-          ...widget.categories.where((category) => !_customCategoryIds.contains(category.id) && int.tryParse(category.id) != null),
+          ...widget.categories.where(
+            (category) =>
+                !_customCategoryIds.contains(category.id) &&
+                int.tryParse(category.id) != null,
+          ),
           ...customs,
         ];
       });
       widget.onChanged();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể tải danh mục: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể tải danh mục: $e')));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -86,7 +121,9 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
           builder: (context, setDialogState) {
             return AlertDialog(
               backgroundColor: SettingsColors.card,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20.r),
+              ),
               title: Text(category == null ? 'THÊM DANH MỤC' : 'SỬA DANH MỤC'),
               content: SingleChildScrollView(
                 child: Column(
@@ -103,8 +140,14 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
                     SizedBox(height: 16.h),
                     SegmentedButton<CategoryType>(
                       segments: const [
-                        ButtonSegment(value: CategoryType.expense, label: Text('Chi tiêu')),
-                        ButtonSegment(value: CategoryType.income, label: Text('Thu nhập')),
+                        ButtonSegment(
+                          value: CategoryType.expense,
+                          label: Text('Chi tiêu'),
+                        ),
+                        ButtonSegment(
+                          value: CategoryType.income,
+                          label: Text('Thu nhập'),
+                        ),
                       ],
                       selected: {selectedType},
                       onSelectionChanged: (values) {
@@ -120,17 +163,27 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
                       children: _icons.map((icon) {
                         final isSelected = icon == selectedIcon;
                         return GestureDetector(
-                          onTap: () => setDialogState(() => selectedIcon = icon),
+                          onTap: () =>
+                              setDialogState(() => selectedIcon = icon),
                           child: Container(
                             width: 42.w,
                             height: 42.w,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: isSelected ? SettingsColors.gold.withValues(alpha: 0.18) : SettingsColors.bg,
+                              color: isSelected
+                                  ? SettingsColors.gold.withValues(alpha: 0.18)
+                                  : SettingsColors.bg,
                               borderRadius: BorderRadius.circular(10.r),
-                              border: Border.all(color: isSelected ? SettingsColors.gold : SettingsColors.border),
+                              border: Border.all(
+                                color: isSelected
+                                    ? SettingsColors.gold
+                                    : SettingsColors.border,
+                              ),
                             ),
-                            child: Text(icon, style: TextStyle(fontSize: 20.sp)),
+                            child: Text(
+                              icon,
+                              style: TextStyle(fontSize: 20.sp),
+                            ),
                           ),
                         );
                       }).toList(),
@@ -144,14 +197,17 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
                         final color = _parseColor(colorHex);
                         final isSelected = colorHex == selectedColor;
                         return GestureDetector(
-                          onTap: () => setDialogState(() => selectedColor = colorHex),
+                          onTap: () =>
+                              setDialogState(() => selectedColor = colorHex),
                           child: Container(
                             width: 34.w,
                             height: 34.w,
                             decoration: BoxDecoration(
                               color: color,
                               shape: BoxShape.circle,
-                              border: isSelected ? Border.all(color: Colors.white, width: 3.w) : null,
+                              border: isSelected
+                                  ? Border.all(color: Colors.white, width: 3.w)
+                                  : null,
                             ),
                           ),
                         );
@@ -161,8 +217,14 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Huỷ')),
-                ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(category == null ? 'Thêm' : 'Lưu')),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Huỷ'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text(category == null ? 'Thêm' : 'Lưu'),
+                ),
               ],
             );
           },
@@ -179,12 +241,26 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
     nameController.dispose();
     if (name.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng nhập tên danh mục')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng nhập tên danh mục')),
+        );
       }
       return;
     }
 
     try {
+      if (_categories.any(
+        (c) =>
+            c.id != category?.id &&
+            c.type == selectedType &&
+            c.name.trim().toLowerCase() == name.toLowerCase(),
+      )) {
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Danh mục này đã tồn tại')),
+          );
+        return;
+      }
       if (category == null) {
         await _storage.addCategory(
           userId: widget.userId,
@@ -205,7 +281,9 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
       await _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không thể lưu danh mục: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể lưu danh mục: $e')));
       }
     }
   }
@@ -218,19 +296,49 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
         title: const Text('XOÁ DANH MỤC'),
         content: Text('Bạn có chắc muốn xoá "${category.name}"?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Huỷ')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Xoá', style: TextStyle(color: SettingsColors.red))),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Huỷ'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Xoá',
+              style: TextStyle(color: SettingsColors.red),
+            ),
+          ),
         ],
       ),
     );
 
     if (confirmed != true) return;
     try {
+      for (final collection in ['Transactions', 'Budgets', 'RecurringReminders']) {
+        final references = await FirebaseFirestore.instance
+            .collection(collection)
+            .where('userId', isEqualTo: widget.userId)
+            .where('categoryId', isEqualTo: category.id)
+            .limit(1)
+            .get(const GetOptions(source: Source.server));
+        if (references.docs.isNotEmpty) {
+          if (mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Danh mục đang dùng trong giao dịch, ngân sách hoặc nhắc nhở. Hãy chuyển dữ liệu trước khi xoá.',
+                ),
+              ),
+            );
+          return;
+        }
+      }
       await _storage.deleteCategory(category.id);
       await _reload();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Không thể xoá danh mục: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể xoá danh mục: $e')));
       }
     }
   }
@@ -279,14 +387,23 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
                   onTap: isDefault
                       ? () {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Danh mục mặc định không thể chỉnh sửa')),
+                            const SnackBar(
+                              content: Text(
+                                'Danh mục mặc định không thể chỉnh sửa',
+                              ),
+                            ),
                           );
                         }
                       : () => _showCategoryDialog(category: category),
-                  onLongPress: isDefault ? null : () => _deleteCategory(category),
+                  onLongPress: isDefault
+                      ? null
+                      : () => _deleteCategory(category),
                   borderRadius: BorderRadius.circular(16.r),
                   child: Container(
-                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 10.h),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 10.h,
+                    ),
                     decoration: BoxDecoration(
                       color: SettingsColors.card,
                       borderRadius: BorderRadius.circular(16.r),
@@ -302,12 +419,36 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen> {
                             color: color.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(14.r),
                           ),
-                          child: Center(child: Text(category.icon, style: TextStyle(fontSize: 21.sp))),
+                          child: Center(
+                            child: Text(
+                              category.icon,
+                              style: TextStyle(fontSize: 21.sp),
+                            ),
+                          ),
                         ),
                         SizedBox(height: 8.h),
-                        Text(category.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: SettingsColors.textPrimary, fontSize: 11.sp, fontWeight: FontWeight.w700)),
+                        Text(
+                          category.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: SettingsColors.textPrimary,
+                            fontSize: 11.sp,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         SizedBox(height: 3.h),
-                        Text(category.type == CategoryType.income ? 'Thu nhập' : 'Chi tiêu', style: TextStyle(color: color, fontSize: 9.sp, fontWeight: FontWeight.w600)),
+                        Text(
+                          category.type == CategoryType.income
+                              ? 'Thu nhập'
+                              : 'Chi tiêu',
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 9.sp,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                     ),
                   ),

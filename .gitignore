@@ -168,3 +168,5 @@ api_keys.json
 /.wrangler/
 /google-sign-in-files.zip
 /users.json
+.vercel
+.env*

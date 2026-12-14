@@ -4,7 +4,8 @@ import '../constants/settings_colors.dart';
 
 class LogoutButton extends StatelessWidget {
   final VoidCallback onTap;
-  const LogoutButton({super.key, required this.onTap});
+  final String label;
+  const LogoutButton({super.key, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -18,18 +19,27 @@ class LogoutButton extends StatelessWidget {
             color: SettingsColors.red.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(16.r),
             border: Border.all(
-                color: SettingsColors.red.withValues(alpha: 0.3), width: 1.w),
+              color: SettingsColors.red.withValues(alpha: 0.3),
+              width: 1.w,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.logout_rounded, color: SettingsColors.red, size: 20.sp),
+              Icon(
+                Icons.logout_rounded,
+                color: SettingsColors.red,
+                size: 20.sp,
+              ),
               SizedBox(width: 10.w),
-              Text('Đăng xuất',
-                  style: TextStyle(
-                    fontSize: 15.sp, fontWeight: FontWeight.w700,
-                    color: SettingsColors.red,
-                  )),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15.sp,
+                  fontWeight: FontWeight.w700,
+                  color: SettingsColors.red,
+                ),
+              ),
             ],
           ),
         ),
@@ -40,7 +50,12 @@ class LogoutButton extends StatelessWidget {
 
 class DeleteAccountButton extends StatelessWidget {
   final VoidCallback onTap;
-  const DeleteAccountButton({super.key, required this.onTap});
+  final String label;
+  const DeleteAccountButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -50,12 +65,14 @@ class DeleteAccountButton extends StatelessWidget {
         onTap: onTap,
         child: Center(
           child: Text(
-            'Xoá tài khoản',
+            label,
             style: TextStyle(
               fontSize: 13.sp,
               color: SettingsColors.textSecondary.withValues(alpha: 0.5),
               decoration: TextDecoration.underline,
-              decorationColor: SettingsColors.textSecondary.withValues(alpha: 0.3),
+              decorationColor: SettingsColors.textSecondary.withValues(
+                alpha: 0.3,
+              ),
             ),
           ),
         ),

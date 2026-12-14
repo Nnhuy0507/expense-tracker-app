@@ -1,3 +1,10 @@
+import '../../../data/firebase/RecurringReminderStorage.dart';
+import '../../../data/model/RecurringReminderModel.dart';
+import '../NotificationsPage/NotificationsPage.dart';
+import '../SettingsPage/pages/RecurringRemindersScreen.dart';
+import 'bloc/transaction_bloc/transaction_event.dart';
+import '../planning/planning.dart';
+import '../SettingsPage/pages/display_options.dart';
 import 'dart:math' as math;
 import 'package:expense_tracker/features/page/HomePage/screens/AddWalletScreen.dart';
 import 'package:flutter/material.dart';
@@ -21,7 +28,13 @@ class HomePage extends StatefulWidget {
   final UserModel user;
   final List<CategoryModel> categories;
 
-  const HomePage({super.key, required this.user, this.categories = const []});
+  final bool initialHidden;
+  final String unit;
+  final double rate;
+  const HomePage({
+    super.key, required this.user, this.categories = const [],
+    this.rate = 1, this.initialHidden = false, this.unit = "₫",
+  });
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -39,10 +52,173 @@ class _HomePageState extends State<HomePage>
   static const _textSecondary = Color(0xFF7A7A8C);
   static const _border = Color(0xFF2A2A38);
 
+late final _reminderStream=RecurringReminderStorage().watchReminders(widget.user.id);
+void _openRecurringReminders()=>_openAlerts(false);
+Future<void> _openAlerts(bool inbox) async{
+ await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>inbox?NotificationsPage(userId:widget.user.id,categories:_allCategories):RecurringRemindersScreen(userId:widget.user.id,categories:_allCategories)));
+ if(!mounted)return;
+context.read<WalletBloc>().add(RefreshWallets(widget.user.id));
+context.read<TransactionBloc>().add(RefreshTransactions(widget.user.id));
+}
+  Widget _buildRecurringRemindersSection() {
+    return StreamBuilder<List<RecurringReminder>>(
+      stream: _reminderStream,
+      builder: (context, snapshot) {
+        final reminders = [...?snapshot.data]..removeWhere((item)=>item.isPaidThisPeriod)
+          ..sort((a, b) => a.dueIn(DateTime.now()).compareTo(b.dueIn(DateTime.now())));
+        final nearest = reminders.take(3).toList();
+        return Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20.w),
+          child: Container(
+            padding: EdgeInsets.all(10.w),
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: BorderRadius.circular(18.r),
+              border: Border.all(color: _border, width: 1.w),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Text('Nhắc nhở định kì', style: _sectionTitle()),
+                  if (reminders.isNotEmpty) ...[
+                    SizedBox(width: 7.w),
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 3.h),
+                      decoration: BoxDecoration(
+                        color: _gold.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(10.r),
+                      ),
+                      child: Text('${reminders.where((item) => !item.isPaidThisPeriod).length} sắp tới',
+                        style: TextStyle(color: _gold, fontSize: 9.sp, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: _openRecurringReminders,
+                    icon: Icon(Icons.add_rounded, size: 15.sp),
+                    label: Text('Thêm', style: TextStyle(fontSize: 10.sp, fontWeight: FontWeight.w700)),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _gold,
+                      padding: EdgeInsets.symmetric(horizontal: 8.w),
+                      minimumSize: Size(0, 30.h),
+                    ),
+                  ),
+                ]),
+                SizedBox(height: 7.h),
+                if (snapshot.hasError)
+                  _reminderMessage('Không tải được nhắc nhở định kì.', Icons.cloud_off_rounded)
+                else if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
+                  _reminderMessage('Đang tải nhắc nhở…', Icons.event_repeat_rounded)
+                else if (nearest.isEmpty)
+                  GestureDetector(
+                    onTap: _openRecurringReminders,
+                    child: _reminderMessage('Chưa có nhắc nhở. Chạm để thêm khoản định kì.', Icons.add_alarm_rounded),
+                  )
+                else
+                  ...nearest.map((reminder) => Padding(
+                    padding: EdgeInsets.only(bottom: reminder == nearest.last ? 0 : 7.h),
+                    child: _buildHomeReminderItem(reminder),
+                  )),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _reminderMessage(String text, IconData icon) => Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 15.h),
+        decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16.r), border: Border.all(color: _border)),
+        child: Row(children: [
+          Icon(icon, color: _gold, size: 18.sp),
+          SizedBox(width: 9.w),
+          Expanded(child: Text(text, style: TextStyle(color: _textSecondary, fontSize: 11.sp))),
+        ]),
+      );
+
+  Widget _buildHomeReminderItem(RecurringReminder reminder) {
+    final category = _categoryById(reminder.categoryId);
+    final dueDate = reminder.dueIn(DateTime.now());
+    final now = DateTime.now();
+    final daysLeft = dueDate.difference(DateTime(now.year, now.month, now.day)).inDays;
+    final dueLabel = daysLeft<0?'Quá hạn '+(-daysLeft).toString()+' ngày':daysLeft == 0 ? 'Hôm nay' : daysLeft == 1 ? 'Ngày mai' : 'Còn $daysLeft ngày';
+    final paidLabel = switch (reminder.repeat) {
+      ReminderRepeat.weekly => 'Đã trả tuần này',
+      ReminderRepeat.monthly => 'Đã trả T${DateTime.now().month}',
+      ReminderRepeat.yearly => 'Đã trả năm nay',
+    };
+    final repeatLabel = switch (reminder.repeat) {
+      ReminderRepeat.weekly => 'Hàng tuần',
+      ReminderRepeat.monthly => 'Ngày ${reminder.dueDay} hàng tháng',
+      ReminderRepeat.yearly => 'Ngày ${reminder.dueDay}/${reminder.dueMonth} hàng năm',
+    };
+    final amount = _isHidden ? '••••••' : _fmt(reminder.amount);
+    return InkWell(
+      onTap: _openRecurringReminders,
+      borderRadius: BorderRadius.circular(15.r),
+      child: Container(
+        padding: EdgeInsets.all(9.w),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(15.r),
+          border: Border.all(color: _border, width: 1.w),
+        ),
+        child: Column(children: [
+          Row(children: [
+            Container(
+              width: 30.w,
+              height: 30.w,
+              decoration: BoxDecoration(color: _gold.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(9.r)),
+              child: Center(child: Text(category?.icon ?? '🧾', style: TextStyle(fontSize: 14.sp))),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(reminder.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: _textPrimary, fontSize: 11.sp, fontWeight: FontWeight.w700)),
+              SizedBox(height: 2.h),
+              Text('${category?.name ?? 'Nhắc nhở'} · $repeatLabel', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _textSecondary, fontSize: 9.sp)),
+            ])),
+            SizedBox(width: 5.w),
+            Text(amount, style: TextStyle(color: _gold, fontSize: 10.sp, fontWeight: FontWeight.w800)),
+          ]),
+          SizedBox(height: 7.h),
+          Row(children: [
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 4.h),
+              decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(10.r)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.schedule_rounded, size: 10.sp, color: _gold),
+                SizedBox(width: 3.w),
+                Text(dueLabel, style: TextStyle(color: _textSecondary, fontSize: 8.sp, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+            const Spacer(),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+              decoration: BoxDecoration(
+                color: reminder.isPaidThisPeriod ? const Color(0xFF2ECC8A).withValues(alpha: .14) : _gold,
+                borderRadius: BorderRadius.circular(10.r),
+              ),
+              child: Text(reminder.isPaidThisPeriod ? paidLabel : 'Chưa trả',
+                style: TextStyle(color: reminder.isPaidThisPeriod ? const Color(0xFF2ECC8A) : const Color(0xFF241900), fontSize: 8.sp, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
   late final AnimationController _fadeCtrl;
   late final Animation<double> _fadeAnim;
 
-  bool _isHidden = false;
+  late bool _isHidden = widget.initialHidden;
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.initialHidden!=widget.initialHidden)_isHidden=widget.initialHidden;
+  }
   int _selectedWalletIndex = 0;
 
   @override
@@ -74,11 +250,7 @@ class _HomePageState extends State<HomePage>
   String _fmt(double amount, {bool showSign = false}) {
     if (_isHidden) return '••••••';
     final sign = showSign && amount > 0 ? '+' : '';
-    final str = amount
-        .abs()
-        .toStringAsFixed(0)
-        .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}.');
-    return '${showSign && amount < 0 ? '-' : sign}$str ₫';
+    return sign + money(amount, widget.unit, widget.rate);
   }
 
   String _fmtDate(DateTime date) {
@@ -163,6 +335,9 @@ class _HomePageState extends State<HomePage>
               SliverToBoxAdapter(child: SizedBox(height: 20.h)),
               SliverToBoxAdapter(child: _buildWalletSection()),
               SliverToBoxAdapter(child: SizedBox(height: 24.h)),
+              SliverToBoxAdapter(child: PlanningLinks(uid:widget.user.id,categories:_allCategories)),
+              SliverToBoxAdapter(child:_buildRecurringRemindersSection()),
+              SliverToBoxAdapter(child: SizedBox(height: 18.h)),
               SliverToBoxAdapter(child: _buildChartSection()),
               SliverToBoxAdapter(child: SizedBox(height: 24.h)),
               SliverToBoxAdapter(child: _buildTransactionsSection()),
@@ -240,7 +415,7 @@ class _HomePageState extends State<HomePage>
                 ),
               ),
               SizedBox(width: 8.w),
-              // Notification
+              GestureDetector(onTap:()=>_openAlerts(true),child:
               Container(
                 width: 38.w,
                 height: 38.w,
@@ -254,7 +429,7 @@ class _HomePageState extends State<HomePage>
                   color: _textSecondary,
                   size: 18.sp,
                 ),
-              ),
+              )),
               SizedBox(width: 8.w),
               // Avatar
               Container(
