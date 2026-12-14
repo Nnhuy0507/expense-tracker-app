@@ -67,11 +67,10 @@ Vercel in ra địa chỉ dạng `https://<tên-project>.vercel.app`.
 
 ## 3. Nối với app
 
-Thêm địa chỉ đó vào `api_keys.json` ở thư mục gốc dự án:
-```json
-"OTP_SERVER_URL": "https://<tên-project>.vercel.app"
-```
-Chạy lại app bằng lệnh `flutter run ... --dart-define-from-file=api_keys.json`.
+Truyền địa chỉ công khai của máy chủ khi chạy Flutter Web từ thư mục gốc.
+
+    flutter run -d chrome --dart-define=OTP_SERVER_URL=https://expense-tracker-otp-40788.vercel.app
+
 Nếu chưa có `OTP_SERVER_URL`, màn hình sẽ báo máy chủ OTP chưa được cấu hình.
 
 ## Kiểm tra nhanh

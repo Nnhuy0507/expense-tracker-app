@@ -27,7 +27,7 @@ npx serve admin
 firebase deploy --only firestore:rules --project expense-tracker-40788
 
 # 2. Build app Flutter và deploy Hosting (firebase.json tự copy admin/ vào build/web/admin/)
-flutter build web --release --dart-define-from-file=api_keys.json
+flutter build web --release --dart-define=OTP_SERVER_URL=https://expense-tracker-otp-40788.vercel.app
 firebase deploy --only hosting --project expense-tracker-40788
 ```
 
